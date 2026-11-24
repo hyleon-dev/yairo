@@ -8,6 +8,7 @@ import {
   type ConnectionStatus,
   type NewsEntry,
   type OverlayId,
+  type PresetState,
   type SimulatorId,
   type UpdateStatus
 } from '../../../shared/types'
@@ -22,12 +23,16 @@ import { OverlaySettingsPanel, TargetLapTimeInputs } from './OverlaySettingsPane
 import { AccentColorPopup } from './AccentColorPopup'
 import { SimulatorPicker } from './SimulatorPicker'
 import { NewsModal } from './NewsModal'
+import { PresetPicker } from './PresetPicker'
+import { DialogModal } from './Modals'
+import { OptionsModal } from './OptionsModal'
 import {SimHints, ToggleSwitch} from "./Elements";
 import { SimulatorContext } from "./simulatorContext";
 import {Camera, Check, Link, X} from "lucide-react";
 
 const m = messages.control
 const mNews = messages.news
+const mPresets = messages.presets
 
 // Applies an accent color live to the Control Center's own CSS variables.
 // Used for the saved config.accentColor and for the picker's live preview.
@@ -54,6 +59,9 @@ export default function App() {
   const [accentColorPickerOpen, setAccentColorPickerOpen] = useState(false)
   const [news, setNews] = useState<NewsEntry[]>([])
   const [newsModalEntries, setNewsModalEntries] = useState<NewsEntry[] | null>(null)
+  const [presets, setPresets] = useState<PresetState | null>(null)
+  const [centerConfirmOpen, setCenterConfirmOpen] = useState(false)
+  const [optionsOpen, setOptionsOpen] = useState(false)
 
   useEffect(() => {
     window.overlayApi.getConfig().then(setConfig)
@@ -74,11 +82,19 @@ export default function App() {
     const unsubUpdate = window.overlayApi.onUpdateStatus(setUpdateStatus)
     const unsubNews = window.overlayApi.onNews(setNews)
 
+    window.overlayApi.getPresets().then(setPresets)
+    const unsubPresets = window.overlayApi.onPresets(setPresets)
+    // Picks up preset files changed in the explorer.
+    const refreshPresets = () => window.overlayApi.refreshPresets()
+    window.addEventListener('focus', refreshPresets)
+
     return () => {
       unsubConfig()
       unsubConn()
       unsubUpdate()
       unsubNews()
+      unsubPresets()
+      window.removeEventListener('focus', refreshPresets)
     }
   }, [])
 
@@ -222,9 +238,19 @@ export default function App() {
               value={config.simulator}
               connected={connection.connected}
               needsSetup={connection.needsSetup}
+              disabled={config.editMode}
               onChange={handleSimulatorChange}
             />
           </section>
+
+          {presets && (
+            <section>
+              <h2>{mPresets.heading}</h2>
+              <PresetPicker state={presets} disabled={config.editMode} />
+            </section>
+          )}
+
+          {config.editMode && <p className="hint">{m.editModeLockedHint}</p>}
 
           <section>
             <h2>{m.targetTimeHeader}</h2>
@@ -277,28 +303,9 @@ export default function App() {
         <footer className="app-footer">
           <div className="app-footer-actions">
             <button onClick={toggleEditMode}>{config.editMode ? m.editModeExit : m.editModeEnter}</button>
-            <button
-              type="button"
-              className="accent-color-btn"
-              onClick={() => setAccentColorPickerOpen(true)}
-              title={m.accentColorBtn}
-            >
-              <span className="accent-color-swatch" style={{ background: config.accentColor }} />
-              {m.accentColorBtn}
+            <button type="button" className="secondary-btn" onClick={() => setOptionsOpen(true)}>
+              {messages.options.footerBtn}
             </button>
-            <select
-              className="color-correction-select"
-              value={config.colorCorrectionMode}
-              title={m.colorCorrectionLabel}
-              aria-label={m.colorCorrectionLabel}
-              onChange={(e) => handleColorCorrectionModeChange(e.target.value as ColorCorrectionMode)}
-            >
-              {(Object.keys(m.colorCorrectionOptions) as ColorCorrectionMode[]).map((mode) => (
-                <option key={mode} value={mode}>
-                  {m.colorCorrectionOptions[mode]}
-                </option>
-              ))}
-            </select>
             {news.length > 0 && (
               <button type="button" className="secondary-btn" onClick={() => setNewsModalEntries(news)}>
                 {mNews.footerBtn}
@@ -310,6 +317,37 @@ export default function App() {
 
         {newsModalEntries && (
           <NewsModal entries={newsModalEntries} updateStatus={updateStatus} onClose={closeNewsModal} />
+        )}
+
+        {/* Hidden while one of its dialogs is open, shown again when that one closes. */}
+        {optionsOpen && !accentColorPickerOpen && !centerConfirmOpen && (
+          <OptionsModal
+            accentColor={config.accentColor}
+            colorCorrectionMode={config.colorCorrectionMode}
+            onEditAccentColor={() => setAccentColorPickerOpen(true)}
+            onColorCorrectionModeChange={handleColorCorrectionModeChange}
+            onCenterOverlays={() => setCenterConfirmOpen(true)}
+            onClose={() => setOptionsOpen(false)}
+          />
+        )}
+
+        {centerConfirmOpen && (
+          <DialogModal
+            title={mPresets.centerTitle}
+            lines={[mPresets.centerMessage]}
+            onClose={() => setCenterConfirmOpen(false)}
+            actions={[
+              { label: mPresets.cancel, variant: 'secondary', onClick: () => setCenterConfirmOpen(false) },
+              {
+                label: mPresets.centerConfirm,
+                onClick: () => {
+                  setCenterConfirmOpen(false)
+                  setOptionsOpen(false)
+                  window.overlayApi.centerAllOverlays()
+                }
+              }
+            ]}
+          />
         )}
 
         {accentColorPickerOpen && (

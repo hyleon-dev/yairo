@@ -481,7 +481,7 @@ export const DEFAULT_COLOR_CORRECTION_MODE: ColorCorrectionMode = 'none'
 
 /** Full state managed and persisted by the Control Center. */
 export interface AppConfig {
-  // Layout of the active simulator. Each simulator keeps its own (see configStore.ts).
+  // Layout from the active preset of the active simulator (see overlayPresets.ts).
   overlays: OverlayConfig[]
   editMode: boolean
   // null until the user has moved/resized the Control Center window once.
@@ -491,7 +491,7 @@ export interface AppConfig {
   accentColor: string
   colorCorrectionMode: ColorCorrectionMode
   // s, <= 0 = no target set. Shared by every overlay that compares against a target
-  // lap (Lap Timer, Delta Bar, ...). Kept per simulator, like overlays.
+  // lap (Lap Timer, Delta Bar, ...). Part of the active preset, like overlays.
   targetLapTimeSec: number
   // Chosen by the user in the Control Center. No auto-detection.
   simulator: SimulatorId
@@ -640,6 +640,59 @@ export const DEFAULT_OVERLAY_SETTINGS: OverlaySettingsMap = {
   damage: { scale: 1, opacity: DEFAULT_PANEL_OPACITY }
 }
 
+type OverlaySettingKey = { [K in OverlayId]: keyof OverlaySettingsMap[K] }[OverlayId]
+
+export interface NumberRange {
+  min: number
+  max: number
+}
+
+// Used by the Control Center inputs and by the preset file check.
+export const OVERLAY_SETTING_RANGES = {
+  scale: { min: 0.5, max: 2 },
+  opacity: { min: 0, max: 1 },
+  driversAhead: { min: 0, max: 10 },
+  driversBehind: { min: 0, max: 10 },
+  topCount: { min: 0, max: 10 },
+  barWidthPx: { min: 100, max: 1000 }
+} satisfies Partial<Record<OverlaySettingKey, NumberRange>>
+
+// --- Presets ---------------------------------------------------------------
+
+export const PRESET_NAME_MAX_LENGTH = 64
+
+export interface PresetInfo {
+  // Preset id from the file. For an invalid file it is "invalid:<file name>".
+  id: string
+  name: string
+  // File name without ".<scope>.yairo".
+  fileStem: string
+  valid: boolean
+}
+
+export type PresetNotice =
+  | { kind: 'fallback'; activeName: string }
+  | { kind: 'default-created' }
+
+export interface PresetState {
+  scope: SimulatorId
+  presets: PresetInfo[]
+  activeId: string
+  notices: PresetNotice[]
+}
+
+export type PresetImportError = 'read' | 'too-large' | 'not-json' | 'wrong-format' | 'too-new' | 'unknown-scope'
+
+export type PresetImportResult =
+  | { status: 'canceled' }
+  | { status: 'error'; reason: PresetImportError }
+  | { status: 'conflict'; name: string; existingName: string }
+  | { status: 'imported'; name: string; scope: SimulatorId; corrected: number; activated: boolean }
+
+export type PresetImportChoice = 'overwrite' | 'copy' | 'cancel'
+
+export type PresetExportResult = 'saved' | 'canceled' | 'failed'
+
 // Main -> renderer broadcast channel for a single overlay's settings, one channel per overlay id
 export function overlaySettingsChannel(id: OverlayId): string {
   return `overlay-settings:updated:${id}`
@@ -686,5 +739,19 @@ export const IPC = {
   NEWS_MARK_SEEN: 'news:mark-seen',
   NEWS_OPEN_LINK: 'news:open-link',
   OVERLAY_SCREENSHOT: 'overlay:screenshot',
-  OVERLAY_SCREENSHOTS_ENABLED_GET: 'overlay:screenshots-enabled-get'
+  OVERLAY_SCREENSHOTS_ENABLED_GET: 'overlay:screenshots-enabled-get',
+  OVERLAYS_CENTER: 'overlays:center',
+  PRESETS_GET: 'presets:get',
+  PRESETS_REFRESH: 'presets:refresh',
+  PRESETS_UPDATED: 'presets:updated',
+  PRESET_ACTIVATE: 'preset:activate',
+  PRESET_CREATE: 'preset:create',
+  PRESET_DUPLICATE: 'preset:duplicate',
+  PRESET_RENAME: 'preset:rename',
+  PRESET_DELETE: 'preset:delete',
+  PRESET_IMPORT: 'preset:import',
+  PRESET_IMPORT_RESOLVE: 'preset:import-resolve',
+  PRESET_EXPORT: 'preset:export',
+  PRESETS_OPEN_FOLDER: 'presets:open-folder',
+  PRESET_NOTICES_DISMISS: 'preset:notices-dismiss'
 } as const

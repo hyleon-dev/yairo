@@ -1,5 +1,6 @@
 import { useContext } from 'react'
 import {
+  OVERLAY_SETTING_RANGES as RANGES,
   SIM_FEATURES,
   type AnyOverlaySettings,
   type AvgLapTimeOverlaySettings, type BestLapTimeOverlaySettings,
@@ -39,8 +40,8 @@ export function OverlaySettingsPanel({overlay, settings, onChange}: Props) {
             <SuffixNumberInput
                 value={Math.round(settings.scale * 100)}
                 suffix={m.scaleUnit}
-                min={50}
-                max={200}
+                min={Math.round(RANGES.scale.min * 100)}
+                max={Math.round(RANGES.scale.max * 100)}
                 step={5}
                 onChange={(value) => onChange({scale: value / 100})}
             />
@@ -54,8 +55,8 @@ export function OverlaySettingsPanel({overlay, settings, onChange}: Props) {
                 <SuffixNumberInput
                     value={Math.round(settings.opacity * 100)}
                     suffix={m.opacityUnit}
-                    min={0}
-                    max={100}
+                    min={Math.round(RANGES.opacity.min * 100)}
+                    max={Math.round(RANGES.opacity.max * 100)}
                     step={5}
                     onChange={(value) => onChange({opacity: value / 100})}
                 />
@@ -107,8 +108,8 @@ function RelativeSettings({
       <span className="multi-settings-row">
       <label className="overlay-setting">
         <NumberInput
-            min={0}
-            max={10}
+            min={RANGES.driversAhead.min}
+            max={RANGES.driversAhead.max}
             value={settings.driversAhead}
             onChange={(value) => onChange({driversAhead: value})}
         />
@@ -116,8 +117,8 @@ function RelativeSettings({
       </label>
       <label className="overlay-setting">
         <NumberInput
-            min={0}
-            max={10}
+            min={RANGES.driversBehind.min}
+            max={RANGES.driversBehind.max}
             value={settings.driversBehind}
             onChange={(value) => onChange({driversBehind: value})}
         />
@@ -148,8 +149,8 @@ function StandingsSettings({
         <span className="multi-settings-row">
           <label className="overlay-setting">
           <NumberInput
-              min={0}
-              max={10}
+              min={RANGES.topCount.min}
+              max={RANGES.topCount.max}
               value={settings.topCount}
               onChange={(value) => onChange({topCount: value})}
           />
@@ -157,8 +158,8 @@ function StandingsSettings({
         </label>
         <label className="overlay-setting">
           <NumberInput
-              min={0}
-              max={10}
+              min={RANGES.driversAhead.min}
+              max={RANGES.driversAhead.max}
               value={settings.driversAhead}
               onChange={(value) => onChange({driversAhead: value})}
           />
@@ -166,8 +167,8 @@ function StandingsSettings({
         </label>
         <label className="overlay-setting">
           <NumberInput
-              min={0}
-              max={10}
+              min={RANGES.driversBehind.min}
+              max={RANGES.driversBehind.max}
               value={settings.driversBehind}
               onChange={(value) => onChange({driversBehind: value})}
           />
@@ -464,8 +465,8 @@ function DeltaBarSettings({
           <SuffixNumberInput
               value={settings.barWidthPx}
               suffix={m.barWidthUnit}
-              min={100}
-              max={1000}
+              min={RANGES.barWidthPx.min}
+              max={RANGES.barWidthPx.max}
               step={10}
               onChange={(value) => onChange({barWidthPx: value})}
           />

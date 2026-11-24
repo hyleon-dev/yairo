@@ -11,6 +11,10 @@ import type {
   OverlayBounds,
   OverlayId,
   OverlayScreenshotResult,
+  PresetExportResult,
+  PresetImportChoice,
+  PresetImportResult,
+  PresetState,
   RelativeData,
   SimulatorId,
   StandingsData,
@@ -74,6 +78,41 @@ const api = {
 
   setOverlaySettings: (id: OverlayId, patch: Partial<AnyOverlaySettings>): Promise<AnyOverlaySettings> =>
     ipcRenderer.invoke(IPC.OVERLAY_SETTINGS_SET, id, patch),
+
+  centerAllOverlays: (): Promise<AppConfig> => ipcRenderer.invoke(IPC.OVERLAYS_CENTER),
+
+  // --- presets of the active simulator ---
+  getPresets: (): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESETS_GET),
+
+  refreshPresets: (): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESETS_REFRESH),
+
+  activatePreset: (id: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_ACTIVATE, id),
+
+  createPreset: (name: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_CREATE, name),
+
+  duplicatePreset: (id: string, name: string): Promise<PresetState> =>
+    ipcRenderer.invoke(IPC.PRESET_DUPLICATE, id, name),
+
+  renamePreset: (id: string, name: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_RENAME, id, name),
+
+  deletePreset: (id: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_DELETE, id),
+
+  importPreset: (): Promise<PresetImportResult> => ipcRenderer.invoke(IPC.PRESET_IMPORT),
+
+  resolvePresetImport: (choice: PresetImportChoice): Promise<PresetImportResult> =>
+    ipcRenderer.invoke(IPC.PRESET_IMPORT_RESOLVE, choice),
+
+  exportPreset: (id: string): Promise<PresetExportResult> => ipcRenderer.invoke(IPC.PRESET_EXPORT, id),
+
+  openPresetFolder: (): Promise<void> => ipcRenderer.invoke(IPC.PRESETS_OPEN_FOLDER),
+
+  dismissPresetNotices: (): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_NOTICES_DISMISS),
+
+  onPresets: (cb: (state: PresetState) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, state: PresetState) => cb(state)
+    ipcRenderer.on(IPC.PRESETS_UPDATED, listener)
+    return () => ipcRenderer.removeListener(IPC.PRESETS_UPDATED, listener)
+  },
 
   onOverlaySettings: (id: OverlayId, cb: (settings: AnyOverlaySettings) => void) => {
     const channel = overlaySettingsChannel(id)

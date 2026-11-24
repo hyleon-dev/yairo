@@ -14,7 +14,7 @@ No cloud, everything free, everything open-source.
 
 Choose your simulator in the Control Center (section "Simulation"). Only the selected simulator is read, there is no auto-detection.
 
-Every simulator keeps its own settings: overlay positions and sizes, enabled overlays, all overlay options (columns, scale, opacity, ...) and the target lap time. The accent color and the color correction filter are global and apply to all simulators.
+Every simulator keeps its own settings in [presets](#-presets): overlay positions and sizes, enabled overlays, all overlay options (columns, scale, opacity, ...) and the target lap time. The accent color and the color correction filter are global and apply to all simulators.
 
 In LMU, all overlays hide automatically while you are in the main menu and come back as soon as you join a session.
 
@@ -169,6 +169,27 @@ LMU provides live tire data, so there the overlay is always visible while drivin
 - Warnings for overheating and lost parts
 - Only for your own car, empty while spectating
 
+### 💾 Presets
+
+Save several setups per simulator, e.g. one for racing and one for streaming, and switch between them in the Control Center (section "Preset").
+
+- A preset holds everything that is stored per simulator: overlay positions and sizes, enabled overlays, all overlay options and the target lap time
+- Every change is saved to the active preset right away, there is no save button. To try out a variant, duplicate the preset first.
+- Create, duplicate, rename and delete presets. Deleted presets go to the recycle bin.
+- Import and export presets to share them with others. Imported presets are checked, invalid values are corrected and unknown data is removed.
+- Each preset is a file named `<name>.<simulator>.yairo`, e.g. `endurance.iracing.yairo`. The folder button opens the preset folder in the Explorer. You can rename or copy the files there, YAiRO picks up the changes.
+- When you start the new version for the first time, your current settings become the `Default` preset of each simulator
+
+### ⚙️ Options menu
+
+The "Options" button in the footer of the Control Center opens the app-wide options:
+
+- [Accent color](#-custom-accent-color)
+- [Color correction filter](#color-correction-filter)
+- Center overlays: moves all overlays to the center of the main screen, e.g. when an overlay got lost off screen. Hidden overlays are moved too, but stay hidden.
+
+Overlays on a disconnected monitor are shown on the main screen automatically. Their saved position stays, so after a restart with the monitor connected again they are back in their old place.
+
 ### 🎨 Custom accent color
 <img src="media/control-center__accent-color-picker.png" width="550" alt="Accent color picker"/>
 
@@ -286,6 +307,83 @@ keeps old pre-releases from lingering around once a real release supersedes
 them, and makes the release's changelog look as if the pre-releases never
 existed (commits made during a pre-release phase simply show up in the next
 real release's changelog instead).
+
+### Preset file format (`.yairo`)
+
+Presets are plain JSON files with their own extension, stored in
+`%APPDATA%\YAiRO\presets\` (the app's `userData` folder). The code is in
+[`presetStore.ts`](src/main/presetStore.ts) (generic part: files, ids,
+import) and [`overlayPresets.ts`](src/main/overlayPresets.ts) (overlay
+content, defaults, validation). The generic part is meant to be reused for
+other preset types later, which is why the field is called `scope` and not
+`simulator`.
+
+File name: `<name>.<scope>.yairo`, e.g. `endurance.iracing.yairo`. The scope
+in the file name is only used to list a broken file under the right
+simulator. For valid files the `scope` field inside the file counts.
+
+Editors don't know the `.yairo` extension and show the files as plain text.
+To get JSON highlighting and formatting in VS Code, add this to your user
+settings (`Ctrl+Shift+P` → "Preferences: Open User Settings (JSON)"):
+
+```json
+"files.associations": {
+  "*.yairo": "json"
+}
+```
+
+```jsonc
+{
+  "format": "yairo-preset",   // fixed, identifies the file type
+  "version": 1,               // format version, raise on breaking changes
+  "id": "6f1c…",              // UUID, the identity of the preset
+  "name": "Endurance",        // display name in the app
+  "scope": "iracing",         // "iracing" | "lmu"
+  "appVersion": "1.2.0",      // YAiRO version that wrote the file, info only
+  "targetLapTimeSec": 0,
+  "layout": [
+    { "id": "standings", "enabled": true, "bounds": { "x": 40, "y": 40, "width": 520, "height": 400 } }
+  ],
+  "overlaySettings": {
+    "standings": { "scale": 1, "driversAhead": 3 }
+  }
+}
+```
+
+Identity and file name:
+
+- The `id` inside the file is the identity, not the file name. Users can
+  rename files in the Explorer, the app keeps writing to the renamed file.
+- The app creates file names from the display name: lower case, umlauts
+  transliterated (`ä` → `ae`, `ß` → `ss`), invalid characters removed, `-2`,
+  `-3`, … appended if the name is taken. Renaming in the app renames the file.
+- A copied file has the same `id` as its original. On the next scan, the copy
+  gets a new UUID (the active file, otherwise the oldest one, keeps its id).
+
+Reading and writing:
+
+- Every change is written to the active file right away. Writes are atomic
+  (temp file, then rename), so a crash can't leave a half-written file.
+- Files in the preset folder are read leniently: missing values fall back to
+  the defaults, numbers out of range are clamped to the limits in
+  `OVERLAY_SETTING_RANGES` ([`types.ts`](src/shared/types.ts)), the same limits
+  the Control Center uses. Unknown fields are kept.
+- Files that can't be read (no JSON, wrong `format`, unknown `scope`) show up
+  as "invalid file" and are never overwritten.
+- When the Control Center gets focus, the folder is scanned again, so changes
+  made in the Explorer or a text editor are picked up.
+
+Import is strict: files over 1 MB, non-JSON, a wrong `format`, a newer
+`version` than the app knows, or an unknown `scope` are rejected. Unknown
+fields are dropped, invalid values are corrected and the user is told how many.
+If a preset with the same `id` exists, the user chooses between overwriting
+it and importing it as a copy with a new id.
+
+When adding a new overlay setting, its default goes into
+`DEFAULT_OVERLAY_SETTINGS` and numeric limits into `OVERLAY_SETTING_RANGES`.
+Older presets without the setting get the default automatically, so the
+format `version` only needs to be raised for changes that older app versions
+can't handle.
 
 ### News
 

@@ -11,99 +11,22 @@ import {
   type OverlayConfig,
   type SimulatorId
 } from '../shared/types'
+import { DEFAULT_OVERLAYS, mergeOverlays } from './overlayLayout'
 
-const DEFAULT_CONFIG: AppConfig = {
-  editMode: false,
-  controlWindowBounds: null,
-  accentColor: DEFAULT_ACCENT_COLOR,
-  colorCorrectionMode: DEFAULT_COLOR_CORRECTION_MODE,
-  targetLapTimeSec: 0,
-  simulator: DEFAULT_SIMULATOR,
-  overlays: [
-    {
-      id: 'telemetry',
-      name: 'Telemetry',
-      enabled: true,
-      bounds: { x: 100, y: 100, width: 320, height: 150 }
-    },
-    {
-      id: 'fuel',
-      name: 'Fuel',
-      enabled: false,
-      bounds: { x: 650, y: 100, width: 180, height: 100 }
-    },
-    {
-      id: 'lap-timer',
-      name: 'Lap Timer',
-      enabled: false,
-      bounds: { x: 100, y: 320, width: 220, height: 170 }
-    },
-    {
-      id: 'incidents',
-      name: 'Incidents',
-      enabled: false,
-      bounds: { x: 100, y: 500, width: 220, height: 110 }
-    },
-    {
-      id: 'standings',
-      name: 'Standings',
-      enabled: false,
-      bounds: { x: 400, y: 320, width: 360, height: 460 }
-    },
-    {
-      id: 'relative',
-      name: 'Relative',
-      enabled: false,
-      bounds: { x: 780, y: 320, width: 300, height: 260 }
-    },
-    {
-      id: 'trackmap',
-      name: 'Track Map',
-      enabled: false,
-      bounds: { x: 780, y: 600, width: 360, height: 202 }
-    },
-    {
-      id: 'tires',
-      name: 'Tires',
-      enabled: false,
-      bounds: { x: 100, y: 650, width: 220, height: 200 }
-    },
-    {
-      id: 'flags',
-      name: 'Flags',
-      enabled: false,
-      bounds: { x: 1000, y: 100, width: 200, height: 200 }
-    },
-    {
-      id: 'delta-bar',
-      name: 'Delta Bar',
-      enabled: false,
-      bounds: { x: 960, y: 10, width: 280, height: 50 }
-    },
-    {
-      id: 'damage',
-      name: 'Damage',
-      enabled: false,
-      bounds: { x: 1220, y: 100, width: 160, height: 220 }
-    }
-  ]
+export type GlobalConfig = Omit<AppConfig, 'overlays' | 'targetLapTimeSec'>
+
+// Per-simulator values from before presets existed. Only read for the migration.
+export interface LegacySimConfig {
+  overlays: OverlayConfig[]
+  targetLapTimeSec: number
 }
 
-// Merges saved overlays into DEFAULT_CONFIG by id, not by replacing the whole array.
-// This way a newly added overlay still appears in existing config.json files.
-function mergeOverlays(saved: OverlayConfig[] | undefined): OverlayConfig[] {
-  const savedById = new Map((saved ?? []).map((o) => [o.id, o]))
-  return DEFAULT_CONFIG.overlays.map((def) => {
-    const existing = savedById.get(def.id)
-    return existing ? { ...def, ...existing } : def
-  })
-}
-
-// What config.json holds. Overlay layout and target lap time are kept per simulator,
-// AppConfig only exposes the active simulator's values.
-interface StoredConfig extends Omit<AppConfig, 'overlays' | 'targetLapTimeSec'> {
+// What config.json holds. overlaysBySim and targetLapTimeSecBySim are frozen since presets
+// exist. They are still written, so an older app version keeps its layout after a downgrade.
+interface StoredConfig extends GlobalConfig {
   overlaysBySim: Record<SimulatorId, OverlayConfig[]>
   targetLapTimeSecBySim: Record<SimulatorId, number>
+  activePresetBySim: Partial<Record<SimulatorId, string>>
   seenNewsIds: string[]
 }
 
@@ -112,13 +35,14 @@ function perSim<T>(value: (sim: SimulatorId) => T): Record<SimulatorId, T> {
 }
 
 const DEFAULT_STORED: StoredConfig = {
-  editMode: DEFAULT_CONFIG.editMode,
-  controlWindowBounds: DEFAULT_CONFIG.controlWindowBounds,
-  accentColor: DEFAULT_CONFIG.accentColor,
-  colorCorrectionMode: DEFAULT_CONFIG.colorCorrectionMode,
-  simulator: DEFAULT_CONFIG.simulator,
-  overlaysBySim: perSim(() => DEFAULT_CONFIG.overlays),
-  targetLapTimeSecBySim: perSim(() => DEFAULT_CONFIG.targetLapTimeSec),
+  editMode: false,
+  controlWindowBounds: null,
+  accentColor: DEFAULT_ACCENT_COLOR,
+  colorCorrectionMode: DEFAULT_COLOR_CORRECTION_MODE,
+  simulator: DEFAULT_SIMULATOR,
+  overlaysBySim: perSim(() => DEFAULT_OVERLAYS),
+  targetLapTimeSecBySim: perSim(() => 0),
+  activePresetBySim: {},
   seenNewsIds: []
 }
 
@@ -129,48 +53,52 @@ export class ConfigStore {
   constructor() {
     this.filePath = join(app.getPath('userData'), 'config.json')
     this.stored = this.load()
-    // Writes an older file in the new per-simulator format right away.
+    // Writes an older file in the current format right away.
     if (existsSync(this.filePath)) this.persist()
   }
 
-  get(): AppConfig {
-    const { overlaysBySim, targetLapTimeSecBySim, seenNewsIds: _seenNewsIds, ...global } = this.stored
-    return {
-      ...global,
-      overlays: overlaysBySim[global.simulator],
-      targetLapTimeSec: targetLapTimeSecBySim[global.simulator]
-    }
+  getGlobal(): GlobalConfig {
+    const {
+      overlaysBySim: _overlaysBySim,
+      targetLapTimeSecBySim: _targetLapTimeSecBySim,
+      activePresetBySim: _activePresetBySim,
+      seenNewsIds: _seenNewsIds,
+      ...global
+    } = this.stored
+    return global
   }
 
-  setOverlay(id: string, patch: Partial<OverlayConfig>): AppConfig {
-    const { simulator, overlaysBySim } = this.stored
-    const overlays = overlaysBySim[simulator].map((o) => (o.id === id ? { ...o, ...patch } : o))
-    return this.update({ overlaysBySim: { ...overlaysBySim, [simulator]: overlays } })
+  getLegacySimConfig(sim: SimulatorId): LegacySimConfig {
+    return { overlays: this.stored.overlaysBySim[sim], targetLapTimeSec: this.stored.targetLapTimeSecBySim[sim] }
   }
 
-  setEditMode(editMode: boolean): AppConfig {
-    return this.update({ editMode })
+  getActivePresetId(sim: SimulatorId): string | undefined {
+    return this.stored.activePresetBySim[sim]
   }
 
-  setControlWindowBounds(bounds: OverlayConfig['bounds']): AppConfig {
-    return this.update({ controlWindowBounds: bounds })
+  setActivePresetId(sim: SimulatorId, id: string): void {
+    if (this.stored.activePresetBySim[sim] === id) return
+    this.update({ activePresetBySim: { ...this.stored.activePresetBySim, [sim]: id } })
   }
 
-  setAccentColor(accentColor: string): AppConfig {
-    return this.update({ accentColor })
+  setEditMode(editMode: boolean): void {
+    this.update({ editMode })
   }
 
-  setColorCorrectionMode(colorCorrectionMode: ColorCorrectionMode): AppConfig {
-    return this.update({ colorCorrectionMode })
+  setControlWindowBounds(bounds: OverlayConfig['bounds']): void {
+    this.update({ controlWindowBounds: bounds })
   }
 
-  setTargetLapTimeSec(targetLapTimeSec: number): AppConfig {
-    const { simulator, targetLapTimeSecBySim } = this.stored
-    return this.update({ targetLapTimeSecBySim: { ...targetLapTimeSecBySim, [simulator]: targetLapTimeSec } })
+  setAccentColor(accentColor: string): void {
+    this.update({ accentColor })
   }
 
-  setSimulator(simulator: SimulatorId): AppConfig {
-    return this.update({ simulator })
+  setColorCorrectionMode(colorCorrectionMode: ColorCorrectionMode): void {
+    this.update({ colorCorrectionMode })
+  }
+
+  setSimulator(simulator: SimulatorId): void {
+    this.update({ simulator })
   }
 
   getSeenNewsIds(): readonly string[] {
@@ -182,18 +110,18 @@ export class ConfigStore {
     this.update({ seenNewsIds: [...seen] })
   }
 
-  private update(patch: Partial<StoredConfig>): AppConfig {
+  private update(patch: Partial<StoredConfig>): void {
     this.stored = { ...this.stored, ...patch }
     this.persist()
-    return this.get()
   }
 
   private load(): StoredConfig {
     try {
       if (existsSync(this.filePath)) {
         const raw = readFileSync(this.filePath, 'utf-8')
-        // Older files have a single overlays/targetLapTimeSec. Both sims start from those.
-        const saved = JSON.parse(raw) as Partial<StoredConfig> & Partial<Pick<AppConfig, 'overlays' | 'targetLapTimeSec'>>
+        // Files older than the per-simulator format have a single overlays/targetLapTimeSec.
+        const saved = JSON.parse(raw) as Partial<StoredConfig> &
+          Partial<Pick<AppConfig, 'overlays' | 'targetLapTimeSec'>>
         return {
           editMode: saved.editMode ?? DEFAULT_STORED.editMode,
           controlWindowBounds: saved.controlWindowBounds ?? DEFAULT_STORED.controlWindowBounds,
@@ -203,8 +131,10 @@ export class ConfigStore {
             saved.simulator && SIMULATOR_IDS.includes(saved.simulator) ? saved.simulator : DEFAULT_STORED.simulator,
           overlaysBySim: perSim((sim) => mergeOverlays(saved.overlaysBySim?.[sim] ?? saved.overlays)),
           targetLapTimeSecBySim: perSim(
-            (sim) => saved.targetLapTimeSecBySim?.[sim] ?? saved.targetLapTimeSec ?? DEFAULT_CONFIG.targetLapTimeSec
+            (sim) => saved.targetLapTimeSecBySim?.[sim] ?? saved.targetLapTimeSec ?? 0
           ),
+          activePresetBySim:
+            saved.activePresetBySim && typeof saved.activePresetBySim === 'object' ? saved.activePresetBySim : {},
           seenNewsIds: Array.isArray(saved.seenNewsIds) ? saved.seenNewsIds : DEFAULT_STORED.seenNewsIds
         }
       }

@@ -1,4 +1,4 @@
-import type { ColorCorrectionMode, OverlayId, SimulatorId } from './types'
+import type { ColorCorrectionMode, OverlayId, PresetImportError, SimulatorId } from './types'
 
 // Without simulators the hint applies to every sim.
 export interface Hint {
@@ -38,17 +38,24 @@ export const messages = {
     positioningHeading: 'Positioning',
     editModeExit: 'Exit edit mode',
     editModeEnter: 'Edit mode',
+    editModeLockedHint: 'Exit edit mode to switch the simulator or preset.',
     editModeHint: 'In edit mode the overlays are clickable and can be dragged around. Turn it back off afterwards so they stay click-through in the game.',
     versionLabel: (version: string) => `v${version}`,
-    accentColorBtn: 'Accent color',
-    colorCorrectionLabel: 'Color correction mode',
     colorCorrectionOptions: {
-      none: 'Color correction: Off',
-      protanopia: 'Color correction: Protanopia',
-      deuteranopia: 'Color correction: Deuteranopia',
-      tritanopia: 'Color correction: Tritanopia'
+      none: 'Off',
+      protanopia: 'Protanopia',
+      deuteranopia: 'Deuteranopia',
+      tritanopia: 'Tritanopia'
     } as Record<ColorCorrectionMode, string>,
     targetTimeHeader: 'Target Time'
+  },
+  options: {
+    footerBtn: 'Options',
+    title: 'Options',
+    accentColor: 'Accent color',
+    colorCorrection: 'Color correction',
+    overlayPositions: 'Overlay positions',
+    close: 'Close'
   },
   news: {
     footerBtn: 'News',
@@ -56,6 +63,63 @@ export const messages = {
     dismiss: 'Dismiss',
     close: 'Close',
     update: (version: string) => `Update to v${version}`
+  },
+  presets: {
+    heading: 'Preset',
+    selectLabel: 'Active preset',
+    invalidFile: (fileStem: string) => `${fileStem} (invalid file)`,
+    newBtn: 'New preset',
+    duplicateBtn: 'Duplicate preset',
+    renameBtn: 'Rename preset',
+    deleteBtn: 'Delete preset',
+    importBtn: 'Import preset',
+    exportBtn: 'Export preset',
+    openFolderBtn: 'Open preset folder',
+    newTitle: 'New preset',
+    newHint: 'The new preset starts with default settings.',
+    duplicateTitle: 'Duplicate preset',
+    renameTitle: 'Rename preset',
+    nameLabel: 'Name',
+    copyName: (name: string) => `${name} copy`,
+    create: 'Create',
+    save: 'Save',
+    cancel: 'Cancel',
+    ok: 'OK',
+    dismiss: 'Dismiss',
+    deleteTitle: 'Delete preset',
+    deleteConfirm: 'Delete',
+    deleteMessage: (name: string) => `Delete the preset "${name}"? The file is moved to the recycle bin.`,
+    deleteLastHint: 'This is the last preset for this simulator. A new "Default" preset will be created.',
+    importConflictTitle: 'Preset already exists',
+    importConflictMessage: (name: string, existingName: string) =>
+      `The file "${name}" is a version of your preset "${existingName}". Overwrite your preset or import the file as a copy?`,
+    overwrite: 'Overwrite',
+    importAsCopy: 'Import as copy',
+    importDoneTitle: 'Preset imported',
+    importDone: (name: string) => `"${name}" was imported and is now active.`,
+    importDoneOtherSim: (name: string, simName: string) =>
+      `"${name}" was imported. It is a ${simName} preset, select ${simName} to use it.`,
+    importCorrected: (count: number) =>
+      count === 1 ? '1 invalid value was replaced.' : `${count} invalid values were replaced.`,
+    importFailedTitle: 'Import failed',
+    importErrors: {
+      read: 'The file could not be read.',
+      'too-large': 'The file is too large for a preset.',
+      'not-json': 'The file is not a valid preset file.',
+      'wrong-format': 'The file is not a YAiRO preset.',
+      'too-new': 'The preset was made with a newer YAiRO version. Please update YAiRO.',
+      'unknown-scope': 'This type of preset is not supported by this YAiRO version.'
+    } as Record<PresetImportError, string>,
+    exportFailedTitle: 'Export failed',
+    exportFailed: 'The preset could not be exported.',
+    noticeFallback: (name: string) => `The active preset was not found or is invalid. Switched to "${name}".`,
+    noticeDefaultCreated: 'No valid preset was found. A new "Default" preset was created.',
+    centerBtn: 'Center overlays',
+    centerTitle: 'Center all overlays',
+    centerMessage:
+      'Move all overlays to the center of the main screen? Hidden overlays are moved too, but stay hidden. ' +
+      'This overwrites the positions in the active preset.',
+    centerConfirm: 'Center'
   },
   accentColor: {
     title: 'Accent color',

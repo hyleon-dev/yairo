@@ -8,11 +8,12 @@ interface Props {
   value: SimulatorId
   connected: boolean
   needsSetup: boolean
+  disabled?: boolean
   onChange: (simulator: SimulatorId) => void
 }
 
 // One tile per sim. Radio group semantics, arrow keys move the selection.
-export function SimulatorPicker({ value, connected, needsSetup, onChange }: Props) {
+export function SimulatorPicker({ value, connected, needsSetup, disabled, onChange }: Props) {
   const tileRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const handleKeyDown = (event: KeyboardEvent, index: number) => {
@@ -42,6 +43,7 @@ export function SimulatorPicker({ value, connected, needsSetup, onChange }: Prop
             role="radio"
             aria-checked={active}
             tabIndex={active ? 0 : -1}
+            disabled={disabled}
             className={`sim-tile${active ? ' active' : ''}`}
             onClick={() => onChange(id)}
             onKeyDown={(event) => handleKeyDown(event, index)}

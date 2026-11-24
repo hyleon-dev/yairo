@@ -65,16 +65,6 @@ body.control-window {
   flex-shrink: 0;
 }
 
-.color-correction-select {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-light);
-  border-radius: var(--radius-md);
-  padding: 10px 10px;
-  font-size: var(--font-body);
-  cursor: pointer;
-}
-
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -341,7 +331,7 @@ h2 {
   transition: border-color 0.15s, background 0.15s;
 }
 
-.sim-tile:hover {
+.sim-tile:hover:not(:disabled) {
   border-color: var(--color-text-dim);
 }
 
@@ -580,4 +570,212 @@ button:hover {
   font-size: var(--font-body);
   color: var(--color-text-gray);
   margin-top: 8px;
+}
+
+.danger-btn {
+  background: var(--color-danger);
+}
+
+.danger-btn:hover {
+  background: rgba(var(--color-danger-rgb), 0.8);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dialog-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(420px, calc(100vw - 40px));
+}
+
+.dialog-modal h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+
+.dialog-modal p {
+  margin: 0;
+  font-size: var(--font-body-lg);
+  line-height: 1.5;
+}
+
+.dialog-modal .dialog-modal-hint {
+  font-size: var(--font-body);
+  color: var(--color-text-gray);
+}
+
+.dialog-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-body);
+  color: var(--color-text-gray);
+}
+
+.dialog-modal-field input {
+  background: var(--colors-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-light);
+  padding: 6px 8px;
+  font-size: var(--font-body-lg);
+}
+
+.options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--font-body-lg);
+}
+
+.options-control {
+  flex-shrink: 0;
+  width: 180px;
+}
+
+button.options-control {
+  justify-content: center;
+}
+
+.dialog-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.preset-picker .update-banner {
+  margin-bottom: 8px;
+}
+
+.preset-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+/* Custom select. The open list hangs on the trigger and the corners where they meet stay square. */
+.dropdown {
+  position: relative;
+}
+
+.dropdown-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-light);
+  padding: 8px 10px;
+  font-size: var(--font-body-lg);
+  font-weight: normal;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dropdown-trigger:hover:not(:disabled) {
+  background: var(--color-surface);
+  border-color: var(--color-text-dim);
+}
+
+.dropdown-trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.dropdown.open .dropdown-trigger {
+  border-color: var(--color-text-dim);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.dropdown.open-up .dropdown-trigger {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.dropdown-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  transition: transform 0.15s;
+}
+
+.dropdown.open .dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+.dropdown-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 50;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-text-dim);
+  border-top: none;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  box-shadow: 0 6px 16px rgba(var(--color-black-rgb), 0.4);
+}
+
+.dropdown.open-up .dropdown-list {
+  top: auto;
+  bottom: 100%;
+  border-top: 1px solid var(--color-text-dim);
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: 0 -6px 16px rgba(var(--color-black-rgb), 0.4);
+}
+
+.dropdown-option {
+  padding: 7px 10px;
+  font-size: var(--font-body-lg);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-option.highlighted {
+  background: rgba(var(--color-white-rgb), 0.06);
+}
+
+.dropdown-option.selected {
+  color: var(--color-accent);
+}
+
+.dropdown-option.disabled {
+  color: var(--color-text-dim);
+  cursor: default;
+}
+
+.preset-icon-button {
+  height: 28px;
+  margin-left: 0;
+  padding: 4px 6px;
+}
+
+.preset-icon-button:hover:not(:disabled) {
+  background: var(--color-surface);
 }

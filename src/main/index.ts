@@ -1,11 +1,11 @@
-import {app, ipcMain, BrowserWindow, clipboard, shell, globalShortcut, Notification} from 'electron'
+import {app, ipcMain, BrowserWindow, clipboard, dialog, shell, globalShortcut, Notification} from 'electron'
 import {mkdirSync, writeFileSync} from 'fs'
-import {dirname, join} from 'path'
+import {basename, dirname, join} from 'path'
 import {WindowManager} from './windowManager'
 import {SimService} from './simService'
 import {ConfigStore} from './configStore'
 import {OverlayServer} from './overlayServer'
-import {OverlaySettingsStore} from './overlaySettingsStore'
+import {OverlayPresets} from './overlayPresets'
 import {DriverStatsStore} from './driverStatsStore'
 import {checkForUpdate} from './updateChecker'
 import {fetchNews} from './newsService'
@@ -15,6 +15,7 @@ import {
   SIMULATOR_IDS,
   isOverlaySupported,
   type AnyOverlaySettings,
+  type AppConfig,
   type ColorCorrectionMode,
   type ConnectionStatus,
   type OverlayId,
@@ -24,6 +25,10 @@ import {
   type UpdateStatus,
   type NewsEntry,
   type OverlayScreenshotResult,
+  type PresetExportResult,
+  type PresetImportChoice,
+  type PresetImportResult,
+  type PresetState,
   type SimulatorId,
   type TrackShape
 } from '../shared/types'
@@ -32,7 +37,7 @@ const windowManager = new WindowManager()
 const sim = new SimService()
 const configStore = new ConfigStore()
 const overlayServer = new OverlayServer()
-const overlaySettingsStore = new OverlaySettingsStore(configStore.get().simulator)
+const presets = new OverlayPresets(configStore)
 const driverStatsStore = new DriverStatsStore()
 
 let connectionStatus: ConnectionStatus = {connected: false, needsSetup: false}
@@ -100,20 +105,37 @@ function broadcastToAll(channel: string, payload: unknown): void {
   }
 }
 
+function appConfig(): AppConfig {
+  return {...configStore.getGlobal(), overlays: presets.overlays(), targetLapTimeSec: presets.targetLapTimeSec()}
+}
+
+function publishConfig(): AppConfig {
+  const config = appConfig()
+  broadcastToAll(IPC.CONFIG_UPDATED, config)
+  return config
+}
+
+function publishPresets(): PresetState {
+  const state = presets.state()
+  const control = windowManager.controlWindow
+  if (control && !control.isDestroyed()) control.webContents.send(IPC.PRESETS_UPDATED, state)
+  return state
+}
+
 function onOverlayBoundsChanged(id: OverlayId, bounds: OverlayBounds): void {
-  const updated = configStore.setOverlay(id, {bounds})
-  broadcastToAll(IPC.CONFIG_UPDATED, updated)
+  presets.setOverlay(id, {bounds})
+  publishConfig()
 }
 
 function createControlWindow(): void {
-  windowManager.createControlWindow(configStore.get().controlWindowBounds, (bounds) => {
+  windowManager.createControlWindow(configStore.getGlobal().controlWindowBounds, (bounds) => {
     configStore.setControlWindowBounds(bounds)
   })
 }
 
 // Opens enabled overlays and closes those that are disabled or not supported by the active sim.
 function syncOverlayWindows(): void {
-  const {overlays, simulator} = configStore.get()
+  const {overlays, simulator} = appConfig()
   for (const overlay of overlays) {
     if (overlay.enabled && isOverlaySupported(simulator, overlay.id)) {
       windowManager.createOverlayWindow(overlay, onOverlayBoundsChanged)
@@ -124,66 +146,57 @@ function syncOverlayWindows(): void {
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle(IPC.CONFIG_GET, () => configStore.get())
+  ipcMain.handle(IPC.CONFIG_GET, () => appConfig())
   ipcMain.handle(IPC.TRACK_SHAPE_GET, () => trackShape)
 
   // Control Center toggles an overlay on/off or changes settings
   ipcMain.handle(IPC.CONFIG_SET_OVERLAY, (_evt, id: OverlayId, patch) => {
-    const updated = configStore.setOverlay(id, patch)
+    presets.setOverlay(id, patch)
     syncOverlayWindows()
-    broadcastToAll(IPC.CONFIG_UPDATED, updated)
-    return updated
+    return publishConfig()
   })
 
   // Toggle edit mode (make overlays draggable)
   ipcMain.handle(IPC.EDIT_MODE_SET, (_evt, enabled: boolean) => {
-    const updated = configStore.setEditMode(enabled)
+    configStore.setEditMode(enabled)
     windowManager.setEditMode(enabled)
-    broadcastToAll(IPC.CONFIG_UPDATED, updated)
-    return updated
+    return publishConfig()
   })
 
   // Control Center's accent color picker, live-applied to every window.
   ipcMain.handle(IPC.ACCENT_COLOR_SET, (_evt, accentColor: string) => {
-    const updated = configStore.setAccentColor(accentColor)
-    broadcastToAll(IPC.CONFIG_UPDATED, updated)
-    return updated
+    configStore.setAccentColor(accentColor)
+    return publishConfig()
   })
 
   // Control Center's colorblind correction dropdown, live-applied to every window.
   ipcMain.handle(IPC.COLOR_CORRECTION_MODE_SET, (_evt, colorCorrectionMode: ColorCorrectionMode) => {
-    const updated = configStore.setColorCorrectionMode(colorCorrectionMode)
-    broadcastToAll(IPC.CONFIG_UPDATED, updated)
-    return updated
+    configStore.setColorCorrectionMode(colorCorrectionMode)
+    return publishConfig()
   })
 
   // Control Center's global target lap time, shared by every overlay that compares against it.
   ipcMain.handle(IPC.TARGET_LAP_TIME_SET, (_evt, targetLapTimeSec: number) => {
-    const updated = configStore.setTargetLapTimeSec(targetLapTimeSec)
-    broadcastToAll(IPC.CONFIG_UPDATED, updated)
-    return updated
+    presets.setTargetLapTimeSec(targetLapTimeSec)
+    return publishConfig()
   })
 
   ipcMain.handle(IPC.SIMULATOR_SET, (_evt, simulator: SimulatorId) => {
-    if (!SIMULATOR_IDS.includes(simulator)) return configStore.get()
-    if (simulator === configStore.get().simulator) return configStore.get()
+    if (!SIMULATOR_IDS.includes(simulator)) return appConfig()
+    if (simulator === configStore.getGlobal().simulator) return appConfig()
 
-    const updated = configStore.setSimulator(simulator)
-    overlaySettingsStore.setSimulator(simulator)
+    configStore.setSimulator(simulator)
+    presets.setScope(simulator)
     void sim.switchSimulator(simulator)
-    syncOverlayWindows()
-    // Windows that stay open move to this sim's saved position.
-    for (const overlay of updated.overlays) windowManager.setOverlayBounds(overlay.id, overlay.bounds)
-    seedOverlaySettings()
-    return updated
+    applyActivePreset()
+    return appConfig()
   })
 
   // Overlay reports new position/size after a drag in edit mode
   ipcMain.handle(IPC.OVERLAY_BOUNDS_SET, (_evt, id: OverlayId, bounds: OverlayBounds) => {
     windowManager.setOverlayBounds(id, bounds)
-    const updated = configStore.setOverlay(id, {bounds})
-    broadcastToAll(IPC.CONFIG_UPDATED, updated)
-    return updated
+    presets.setOverlay(id, {bounds})
+    return publishConfig()
   })
 
   // Overlay reports its actual content size (auto-fit, or a forced resize
@@ -195,7 +208,7 @@ function registerIpcHandlers(): void {
     }
   )
 
-  ipcMain.handle(IPC.OVERLAY_SETTINGS_GET, (_evt, id: OverlayId) => overlaySettingsStore.get(id))
+  ipcMain.handle(IPC.OVERLAY_SETTINGS_GET, (_evt, id: OverlayId) => presets.settings(id))
 
   ipcMain.handle(IPC.DRIVER_STATS_GET_ALL, () => driverStatsStore.getAll())
 
@@ -246,7 +259,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
       IPC.OVERLAY_SETTINGS_SET,
       (_evt, id: OverlayId, patch: Partial<AnyOverlaySettings>) => {
-        const updated = overlaySettingsStore.set(id, patch)
+        const updated = presets.setSettings(id, patch)
         broadcastToOverlays(overlaySettingsChannel(id), updated)
 
         if (id === 'relative') {
@@ -266,6 +279,112 @@ function registerIpcHandlers(): void {
         return updated
       }
   )
+
+  registerPresetHandlers()
+}
+
+// Moves every overlay to the center of the primary display. Hidden ones too, they stay hidden.
+function centerAllOverlays(): AppConfig {
+  const boundsById: Partial<Record<OverlayId, OverlayBounds>> = {}
+  for (const overlay of presets.overlays()) {
+    boundsById[overlay.id] = windowManager.centeredBounds(overlay)
+  }
+  presets.setOverlayBounds(boundsById)
+  for (const [id, bounds] of Object.entries(boundsById)) windowManager.setOverlayBounds(id as OverlayId, bounds)
+  return publishConfig()
+}
+
+// Same steps as a simulator switch: open/close windows, move them, send the settings.
+function applyActivePreset(): void {
+  syncOverlayWindows()
+  for (const overlay of presets.overlays()) windowManager.placeOverlay(overlay.id, overlay.bounds)
+  seedOverlaySettings()
+  publishPresets()
+}
+
+function afterImport(result: PresetImportResult): PresetImportResult {
+  if (result.status !== 'imported') return result
+  if (result.activated) applyActivePreset()
+  else publishPresets()
+  return result
+}
+
+const PRESET_FILE_FILTERS: Electron.FileFilter[] = [{name: 'YAiRO preset', extensions: ['yairo']}]
+
+function registerPresetHandlers(): void {
+  ipcMain.handle(IPC.OVERLAYS_CENTER, () => centerAllOverlays())
+
+  ipcMain.handle(IPC.PRESETS_GET, () => presets.state())
+
+  ipcMain.handle(IPC.PRESETS_REFRESH, () => {
+    if (presets.refresh()) applyActivePreset()
+    return publishPresets()
+  })
+
+  ipcMain.handle(IPC.PRESET_ACTIVATE, (_evt, id: string) => {
+    if (presets.activate(id)) applyActivePreset()
+    return publishPresets()
+  })
+
+  ipcMain.handle(IPC.PRESET_CREATE, (_evt, name: string) => {
+    presets.create(name)
+    applyActivePreset()
+    return publishPresets()
+  })
+
+  ipcMain.handle(IPC.PRESET_DUPLICATE, (_evt, id: string, name: string) => {
+    if (presets.duplicate(id, name)) applyActivePreset()
+    return publishPresets()
+  })
+
+  ipcMain.handle(IPC.PRESET_RENAME, (_evt, id: string, name: string) => {
+    presets.rename(id, name)
+    return publishPresets()
+  })
+
+  ipcMain.handle(IPC.PRESET_DELETE, async (_evt, id: string) => {
+    if (await presets.remove(id)) applyActivePreset()
+    return publishPresets()
+  })
+
+  ipcMain.handle(IPC.PRESET_IMPORT, async (): Promise<PresetImportResult> => {
+    const options: Electron.OpenDialogOptions = {
+      defaultPath: app.getPath('documents'),
+      filters: PRESET_FILE_FILTERS,
+      properties: ['openFile']
+    }
+    const parent = windowManager.controlWindow
+    const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return {status: 'canceled'}
+    return afterImport(presets.import(result.filePaths[0]))
+  })
+
+  ipcMain.handle(IPC.PRESET_IMPORT_RESOLVE, (_evt, choice: PresetImportChoice) =>
+    afterImport(presets.resolveImport(choice))
+  )
+
+  ipcMain.handle(IPC.PRESET_EXPORT, async (_evt, id: string): Promise<PresetExportResult> => {
+    const filePath = presets.filePath(id)
+    if (!filePath) return 'failed'
+    const options: Electron.SaveDialogOptions = {
+      defaultPath: join(app.getPath('documents'), basename(filePath)),
+      filters: PRESET_FILE_FILTERS
+    }
+    const parent = windowManager.controlWindow
+    const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) return 'canceled'
+    return presets.exportTo(id, result.filePath) ? 'saved' : 'failed'
+  })
+
+  ipcMain.handle(IPC.PRESETS_OPEN_FOLDER, async () => {
+    const error = await shell.openPath(presets.folder())
+    if (error) console.error('Failed to open preset folder:', error)
+  })
+
+  ipcMain.handle(IPC.PRESET_NOTICES_DISMISS, () => {
+    presets.dismissNotices()
+    return publishPresets()
+  })
 }
 
 // Announce current settings once at startup. Sends them to the worker
@@ -276,17 +395,17 @@ function seedOverlaySettings(): void {
   // A browser/OBS client that connects before the next config change still
   // gets the saved accent color, not theme.css's built-in default.
   // (Electron windows don't need this. They fetch getConfig() themselves.)
-  broadcastToAll(IPC.CONFIG_UPDATED, configStore.get())
+  publishConfig()
 
-  // Control Center too, its settings change when switching the simulator.
-  for (const overlay of configStore.get().overlays) {
-    broadcastToAll(overlaySettingsChannel(overlay.id), overlaySettingsStore.get(overlay.id))
+  // Control Center too, its settings change when switching the simulator or preset.
+  for (const overlay of presets.overlays()) {
+    broadcastToAll(overlaySettingsChannel(overlay.id), presets.settings(overlay.id))
   }
 
-  const relativeSettings = overlaySettingsStore.get('relative') as RelativeOverlaySettings
+  const relativeSettings = presets.settings('relative') as RelativeOverlaySettings
   sim.setRelativeWindow(relativeSettings.driversAhead, relativeSettings.driversBehind)
 
-  const standingsSettings = overlaySettingsStore.get('standings') as StandingsOverlaySettings
+  const standingsSettings = presets.settings('standings') as StandingsOverlaySettings
   sim.setStandingsWindow(
       standingsSettings.driversAhead,
       standingsSettings.driversBehind,
@@ -345,7 +464,7 @@ app.whenReady().then(() => {
 
   createControlWindow()
   syncOverlayWindows()
-  sim.start(configStore.get().simulator)
+  sim.start(configStore.getGlobal().simulator)
   overlayServer.start()
   seedOverlaySettings()
 

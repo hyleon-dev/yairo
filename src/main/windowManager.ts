@@ -8,6 +8,30 @@ import icon from '../../resources/icon.png?asset'
 const PRELOAD_PATH = join(__dirname, '../preload/index.js')
 
 const MIN_CONTENT_DIMENSION = 20
+// An overlay counts as visible if at least this much of it is on a display.
+const MIN_VISIBLE_PX = 40
+
+function intersects(a: OverlayBounds, b: OverlayBounds, minPx: number): boolean {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  return width >= Math.min(minPx, a.width) && height >= Math.min(minPx, a.height)
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, Math.max(min, max)))
+}
+
+// Moves bounds onto the primary display if no display shows enough of them.
+// Only the window is moved. The saved position stays, e.g. for a monitor that is unplugged for now.
+function fitOntoDisplays(bounds: OverlayBounds): OverlayBounds {
+  if (screen.getAllDisplays().some((display) => intersects(bounds, display.workArea, MIN_VISIBLE_PX))) return bounds
+  const area = screen.getPrimaryDisplay().workArea
+  return {
+    ...bounds,
+    x: clamp(bounds.x, area.x, area.x + area.width - bounds.width),
+    y: clamp(bounds.y, area.y, area.y + area.height - bounds.height)
+  }
+}
 
 export class WindowManager {
   controlWindow: BrowserWindow | null = null
@@ -68,11 +92,9 @@ export class WindowManager {
     const existing = this.overlayWindows.get(config.id)
     if (existing && !existing.isDestroyed()) return existing
 
+    const bounds = fitOntoDisplays(config.bounds)
     const win = new BrowserWindow({
-      x: config.bounds.x,
-      y: config.bounds.y,
-      width: config.bounds.width,
-      height: config.bounds.height,
+      ...bounds,
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
@@ -152,6 +174,28 @@ export class WindowManager {
     win?.setBounds(bounds)
   }
 
+  // For a preset or simulator switch. Moves the window into view if its saved position is off all displays.
+  // Only the position changes. Auto-fit sets the size, and the content does not report again if its size stays the same.
+  placeOverlay(id: OverlayId, bounds: OverlayConfig['bounds']): void {
+    const win = this.overlayWindows.get(id)
+    if (!win || win.isDestroyed()) return
+    const { width, height } = win.getBounds()
+    win.setBounds(fitOntoDisplays({ x: bounds.x, y: bounds.y, width, height }))
+  }
+
+  // Uses the real window size of open overlays, since auto-fit can differ from the saved size.
+  centeredBounds(overlay: OverlayConfig): OverlayBounds {
+    const win = this.overlayWindows.get(overlay.id)
+    const { width, height } = win && !win.isDestroyed() ? win.getBounds() : overlay.bounds
+    const area = screen.getPrimaryDisplay().workArea
+    return {
+      x: area.x + Math.round((area.width - width) / 2),
+      y: area.y + Math.round((area.height - height) / 2),
+      width,
+      height
+    }
+  }
+
   // Resizes an overlay window to the actual rendered size of its content.
   // This way, e.g. Standings with many drivers isn't cut off.
   // Only active in live mode. Edit mode intentionally freezes the size, so
@@ -174,10 +218,6 @@ export class WindowManager {
     if (bounds.width === width && bounds.height === height) return
 
     win.setBounds({ x: bounds.x, y: bounds.y, width, height })
-  }
-
-  getPrimaryDisplayBounds() {
-    return screen.getPrimaryDisplay().workArea
   }
 
   // --- shared loading logic for the two renderer bundles --------------
