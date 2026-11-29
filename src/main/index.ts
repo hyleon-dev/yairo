@@ -9,8 +9,17 @@ import {OverlayPresets} from './overlayPresets'
 import {DriverStatsStore} from './driverStatsStore'
 import {checkForUpdate} from './updateChecker'
 import {fetchNews} from './newsService'
+import {DirectorService} from './director/directorService'
+import {DirectorPresets} from './director/directorPresets'
+import {handleDirectorApi} from './director/directorApi'
+import type {PresetManager} from './presetManager'
+import {applyClassConfig, sanitizeClassConfig} from '../shared/directorClasses'
+import {DEFAULT_DIRECTOR_SETTINGS} from '../shared/director'
+import type {BattlePair, BroadcastGraphicId, DirectorFrame, DirectorSettings, DirectorState} from '../shared/director'
 import {
   IPC,
+  DIRECTOR_PRESET_CHANNELS,
+  OVERLAY_PRESET_CHANNELS,
   overlaySettingsChannel,
   SIMULATOR_IDS,
   isOverlaySupported,
@@ -27,7 +36,9 @@ import {
   type OverlayScreenshotResult,
   type PresetExportResult,
   type PresetImportChoice,
+  type PresetChannels,
   type PresetImportResult,
+  type PresetScope,
   type PresetState,
   type SimulatorId,
   type TrackShape
@@ -39,6 +50,41 @@ const configStore = new ConfigStore()
 const overlayServer = new OverlayServer()
 const presets = new OverlayPresets(configStore)
 const driverStatsStore = new DriverStatsStore()
+const director = new DirectorService({
+  openWindow: (onClosed) =>
+    windowManager.openDirectorWindow(
+      configStore.getDirectorWindowBounds(),
+      (bounds) => configStore.setDirectorWindowBounds(bounds),
+      onClosed
+    ),
+  setOverlaysHidden: (hidden) => windowManager.setOverlaysHidden(hidden),
+  loadOverlaysHidden: () => directorPresets().settings().overlays.hidden,
+  saveOverlaysHidden: (hidden) => directorPresets().setSettings('overlays', {hidden}),
+  loadOnAir: () => directorPresets().settings().onAir,
+  saveOnAir: (onAir) => directorPresets().setSettings('onAir', onAir),
+  setSimBattles: (pair, focusCarIdx) =>
+    sim.setBattles(pair, focusCarIdx, directorPresets().settings().battle.trendLaps),
+  setSimEnabled: (enabled) => {
+    sim.setDirectorEnabled(enabled)
+    if (!enabled) publishDirectorFrame(null)
+  },
+  publish: publishDirectorState,
+  loadEventSettings: () => directorPresets().settings().events,
+  loadFavoriteSettings: () => directorPresets().settings().favorite,
+  publishEvents: (log) => {
+    const win = windowManager.directorWindow
+    if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_EVENTS, log)
+    // For the race control graphic.
+    overlayServer.broadcast(IPC.DIRECTOR_EVENTS, log)
+  }
+})
+// Created on the first director start, so the default preset file only appears once the mode is used.
+let directorPresetsInstance: DirectorPresets | null = null
+
+function directorPresets(): DirectorPresets {
+  directorPresetsInstance ??= new DirectorPresets(configStore)
+  return directorPresetsInstance
+}
 
 let connectionStatus: ConnectionStatus = {connected: false, needsSetup: false}
 // Cached for overlay windows opened after the shape was sent.
@@ -105,6 +151,38 @@ function broadcastToAll(channel: string, payload: unknown): void {
   }
 }
 
+// Control Center, director window and OBS graphics. Overlay windows don't need it.
+function publishDirectorState(state: DirectorState): void {
+  for (const win of [windowManager.controlWindow, windowManager.directorWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_STATE, state)
+  }
+  overlayServer.broadcast(IPC.DIRECTOR_STATE, state)
+}
+
+function publishDirectorSettings(): DirectorSettings {
+  const settings = directorPresets().settings()
+  const win = windowManager.directorWindow
+  if (win && !win.isDestroyed()) {
+    win.webContents.send(IPC.DIRECTOR_SETTINGS, settings)
+    win.webContents.send(IPC.DIRECTOR_CLASSES, directorPresets().classes())
+  }
+  overlayServer.broadcast(IPC.DIRECTOR_SETTINGS, settings)
+  // The worker needs the trend laps for the battle.
+  const state = director.getState()
+  sim.setBattles(state.battle, state.focusCarIdx, settings.battle.trendLaps)
+  return settings
+}
+
+// Director window and OBS graphics. null clears the data, e.g. after a disconnect.
+let latestDirectorFrame: DirectorFrame | null = null
+
+function publishDirectorFrame(frame: DirectorFrame | null): void {
+  latestDirectorFrame = frame
+  const win = windowManager.directorWindow
+  if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_FRAME, frame)
+  overlayServer.broadcast(IPC.DIRECTOR_FRAME, frame)
+}
+
 function appConfig(): AppConfig {
   return {...configStore.getGlobal(), overlays: presets.overlays(), targetLapTimeSec: presets.targetLapTimeSec()}
 }
@@ -118,7 +196,14 @@ function publishConfig(): AppConfig {
 function publishPresets(): PresetState {
   const state = presets.state()
   const control = windowManager.controlWindow
-  if (control && !control.isDestroyed()) control.webContents.send(IPC.PRESETS_UPDATED, state)
+  if (control && !control.isDestroyed()) control.webContents.send(OVERLAY_PRESET_CHANNELS.UPDATED, state)
+  return state
+}
+
+function publishDirectorPresets(): PresetState {
+  const state = directorPresets().manager.state()
+  const win = windowManager.directorWindow
+  if (win && !win.isDestroyed()) win.webContents.send(DIRECTOR_PRESET_CHANNELS.UPDATED, state)
   return state
 }
 
@@ -281,6 +366,68 @@ function registerIpcHandlers(): void {
   )
 
   registerPresetHandlers()
+  registerDirectorHandlers()
+}
+
+function registerDirectorHandlers(): void {
+  ipcMain.handle(IPC.DIRECTOR_STATE_GET, () => director.getState())
+
+  ipcMain.handle(IPC.DIRECTOR_START, () => {
+    directorPresets()
+    director.start()
+    publishDirectorSettings()
+    return director.getState()
+  })
+
+  ipcMain.handle(IPC.DIRECTOR_GRAPHIC_SET, (_evt, id: BroadcastGraphicId, onAir: boolean) =>
+    director.setGraphicOnAir(id, onAir === true)
+  )
+
+  ipcMain.handle(IPC.DIRECTOR_BATTLE_SET, (_evt, pair: BattlePair | null) => director.setBattle(pair))
+
+  ipcMain.handle(IPC.DIRECTOR_BATTLE_TREND_SET, (_evt, visible: boolean) =>
+    director.setBattleTrendVisible(visible === true)
+  )
+
+  ipcMain.handle(IPC.DIRECTOR_GAPS_TREND_SET, (_evt, visible: boolean) =>
+    director.setGapsTrendVisible(visible === true)
+  )
+
+  ipcMain.handle(IPC.DIRECTOR_FOCUS_CAR_SET, (_evt, carIdx: number | null) => director.setFocusCar(carIdx))
+
+  ipcMain.handle(IPC.DIRECTOR_LOWER_THIRD_SET, (_evt, carIdx: number | null) => director.setLowerThirdCar(carIdx))
+  ipcMain.handle(IPC.DIRECTOR_FAVORITE_SET, (_evt, carIdx: number | null) => director.setFavoriteCar(carIdx))
+  ipcMain.handle(IPC.DIRECTOR_TOWER_CLASS_SET, (_evt, classId: number | null) => director.setTowerClass(classId))
+
+  ipcMain.handle(IPC.DIRECTOR_EVENTS_GET, () => director.getEvents())
+  ipcMain.handle(IPC.DIRECTOR_EVENT_SHOW, (_evt, id: number) => director.showEvent(id))
+  ipcMain.handle(IPC.DIRECTOR_EVENTS_CLEAR, () => director.clearEvents())
+
+  ipcMain.handle(IPC.DIRECTOR_SETTINGS_GET, () => directorPresets().settings())
+
+  ipcMain.handle(IPC.DIRECTOR_CLASSES_GET, () => directorPresets().classes())
+  ipcMain.handle(IPC.DIRECTOR_CLASSES_SET, (_evt, config: unknown) =>
+    directorPresets().setClasses(sanitizeClassConfig(config))
+  )
+
+  ipcMain.handle(
+    IPC.DIRECTOR_SETTINGS_SET,
+    <G extends keyof DirectorSettings>(_evt: Electron.IpcMainInvokeEvent, group: G, patch: Partial<DirectorSettings[G]>) => {
+      if (!(group in directorPresets().settings())) return directorPresets().settings()
+      directorPresets().setSettings(group, patch)
+      return publishDirectorSettings()
+    }
+  )
+
+  // groupId null = keep the current camera group.
+  ipcMain.handle(IPC.DIRECTOR_FOCUS_CAMERA, (_evt, carIdx: number, groupId: number | null) => {
+    if (!director.getState().active || !Number.isInteger(carIdx)) return
+    sim.focusCamera(carIdx, Number.isInteger(groupId) ? groupId : null)
+  })
+
+  ipcMain.handle(IPC.DIRECTOR_OVERLAYS_HIDDEN_SET, (_evt, hidden: boolean) =>
+    director.setOverlaysHidden(hidden === true)
+  )
 }
 
 // Moves every overlay to the center of the primary display. Hidden ones too, they stay hidden.
@@ -302,88 +449,120 @@ function applyActivePreset(): void {
   publishPresets()
 }
 
-function afterImport(result: PresetImportResult): PresetImportResult {
-  if (result.status !== 'imported') return result
-  if (result.activated) applyActivePreset()
-  else publishPresets()
-  return result
-}
-
 const PRESET_FILE_FILTERS: Electron.FileFilter[] = [{name: 'YAiRO preset', extensions: ['yairo']}]
 
-function registerPresetHandlers(): void {
-  ipcMain.handle(IPC.OVERLAYS_CENTER, () => centerAllOverlays())
+interface PresetIpcTarget {
+  channels: PresetChannels
+  manager: () => PresetManager<PresetScope>
+  // Owner of the file dialogs.
+  window: () => BrowserWindow | null
+  onActiveChanged: () => void
+  publish: () => PresetState
+}
 
-  ipcMain.handle(IPC.PRESETS_GET, () => presets.state())
+function registerPresetIpc(target: PresetIpcTarget): void {
+  const {channels, manager, window: parentWindow, onActiveChanged, publish} = target
 
-  ipcMain.handle(IPC.PRESETS_REFRESH, () => {
-    if (presets.refresh()) applyActivePreset()
-    return publishPresets()
+  const afterImport = (result: PresetImportResult): PresetImportResult => {
+    if (result.status !== 'imported') return result
+    if (result.activated) onActiveChanged()
+    publish()
+    return result
+  }
+
+  ipcMain.handle(channels.GET, () => manager().state())
+
+  ipcMain.handle(channels.REFRESH, () => {
+    if (manager().refresh()) onActiveChanged()
+    return publish()
   })
 
-  ipcMain.handle(IPC.PRESET_ACTIVATE, (_evt, id: string) => {
-    if (presets.activate(id)) applyActivePreset()
-    return publishPresets()
+  ipcMain.handle(channels.ACTIVATE, (_evt, id: string) => {
+    if (manager().activate(id)) onActiveChanged()
+    return publish()
   })
 
-  ipcMain.handle(IPC.PRESET_CREATE, (_evt, name: string) => {
-    presets.create(name)
-    applyActivePreset()
-    return publishPresets()
+  ipcMain.handle(channels.CREATE, (_evt, name: string) => {
+    manager().create(name)
+    onActiveChanged()
+    return publish()
   })
 
-  ipcMain.handle(IPC.PRESET_DUPLICATE, (_evt, id: string, name: string) => {
-    if (presets.duplicate(id, name)) applyActivePreset()
-    return publishPresets()
+  ipcMain.handle(channels.DUPLICATE, (_evt, id: string, name: string) => {
+    if (manager().duplicate(id, name)) onActiveChanged()
+    return publish()
   })
 
-  ipcMain.handle(IPC.PRESET_RENAME, (_evt, id: string, name: string) => {
-    presets.rename(id, name)
-    return publishPresets()
+  ipcMain.handle(channels.RENAME, (_evt, id: string, name: string) => {
+    manager().rename(id, name)
+    return publish()
   })
 
-  ipcMain.handle(IPC.PRESET_DELETE, async (_evt, id: string) => {
-    if (await presets.remove(id)) applyActivePreset()
-    return publishPresets()
+  ipcMain.handle(channels.DELETE, async (_evt, id: string) => {
+    if (await manager().remove(id)) onActiveChanged()
+    return publish()
   })
 
-  ipcMain.handle(IPC.PRESET_IMPORT, async (): Promise<PresetImportResult> => {
+  ipcMain.handle(channels.IMPORT, async (): Promise<PresetImportResult> => {
     const options: Electron.OpenDialogOptions = {
       defaultPath: app.getPath('documents'),
       filters: PRESET_FILE_FILTERS,
       properties: ['openFile']
     }
-    const parent = windowManager.controlWindow
+    const parent = parentWindow()
     const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
     if (result.canceled || result.filePaths.length === 0) return {status: 'canceled'}
-    return afterImport(presets.import(result.filePaths[0]))
+    return afterImport(manager().import(result.filePaths[0]))
   })
 
-  ipcMain.handle(IPC.PRESET_IMPORT_RESOLVE, (_evt, choice: PresetImportChoice) =>
-    afterImport(presets.resolveImport(choice))
+  ipcMain.handle(channels.IMPORT_RESOLVE, (_evt, choice: PresetImportChoice) =>
+    afterImport(manager().resolveImport(choice))
   )
 
-  ipcMain.handle(IPC.PRESET_EXPORT, async (_evt, id: string): Promise<PresetExportResult> => {
-    const filePath = presets.filePath(id)
+  ipcMain.handle(channels.EXPORT, async (_evt, id: string): Promise<PresetExportResult> => {
+    const filePath = manager().filePath(id)
     if (!filePath) return 'failed'
     const options: Electron.SaveDialogOptions = {
       defaultPath: join(app.getPath('documents'), basename(filePath)),
       filters: PRESET_FILE_FILTERS
     }
-    const parent = windowManager.controlWindow
+    const parent = parentWindow()
     const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
     if (result.canceled || !result.filePath) return 'canceled'
-    return presets.exportTo(id, result.filePath) ? 'saved' : 'failed'
+    return manager().exportTo(id, result.filePath) ? 'saved' : 'failed'
   })
 
-  ipcMain.handle(IPC.PRESETS_OPEN_FOLDER, async () => {
-    const error = await shell.openPath(presets.folder())
+  ipcMain.handle(channels.OPEN_FOLDER, async () => {
+    const error = await shell.openPath(manager().folder())
     if (error) console.error('Failed to open preset folder:', error)
   })
 
-  ipcMain.handle(IPC.PRESET_NOTICES_DISMISS, () => {
-    presets.dismissNotices()
-    return publishPresets()
+  ipcMain.handle(channels.NOTICES_DISMISS, () => {
+    manager().dismissNotices()
+    return publish()
+  })
+}
+
+function registerPresetHandlers(): void {
+  ipcMain.handle(IPC.OVERLAYS_CENTER, () => centerAllOverlays())
+
+  registerPresetIpc({
+    channels: OVERLAY_PRESET_CHANNELS,
+    manager: () => presets.manager,
+    window: () => windowManager.controlWindow,
+    onActiveChanged: applyActivePreset,
+    publish: publishPresets
+  })
+
+  registerPresetIpc({
+    channels: DIRECTOR_PRESET_CHANNELS,
+    manager: () => directorPresets().manager,
+    window: () => windowManager.directorWindow,
+    onActiveChanged: () => {
+      director.applyPreset()
+      publishDirectorSettings()
+    },
+    publish: publishDirectorPresets
   })
 }
 
@@ -429,9 +608,17 @@ function registerSimEvents(): void {
   sim.on('flags', (data) => {
     broadcastToOverlays(IPC.FLAGS_UPDATE, data)
   })
+  sim.on('directorFrame', (data) => {
+    if (!director.getState().active) return
+    // Before the event detection, so events carry the shown class names.
+    const frame = applyClassConfig(data, directorPresets().classes())
+    publishDirectorFrame(frame)
+    director.handleFrame(frame)
+  })
   sim.on('trackShape', (data) => {
     trackShape = data
     broadcastToOverlays(IPC.TRACK_SHAPE_UPDATE, data)
+    overlayServer.broadcast(IPC.DIRECTOR_TRACK_SHAPE, data)
   })
   sim.on('connected', () => {
     driverStatsStore.expireIfStale()
@@ -439,8 +626,10 @@ function registerSimEvents(): void {
     broadcastToAll(IPC.CONNECTION_STATUS, connectionStatus)
   })
   sim.on('disconnected', () => {
+    publishDirectorFrame(null)
     trackShape = null
     broadcastToOverlays(IPC.TRACK_SHAPE_UPDATE, null)
+    overlayServer.broadcast(IPC.DIRECTOR_TRACK_SHAPE, null)
     connectionStatus = {...connectionStatus, connected: false}
     broadcastToAll(IPC.CONNECTION_STATUS, connectionStatus)
   })
@@ -465,6 +654,28 @@ app.whenReady().then(() => {
   createControlWindow()
   syncOverlayWindows()
   sim.start(configStore.getGlobal().simulator)
+  overlayServer.setApiHandler((method, url) =>
+    handleDirectorApi(method, url, {
+      state: () => director.getState(),
+      frame: () => (director.getState().active ? latestDirectorFrame : null),
+      // Without a director start there is no preset file yet, and a state query should not create one.
+      settings: () => directorPresetsInstance?.settings() ?? DEFAULT_DIRECTOR_SETTINGS,
+      events: () => director.getEvents(),
+      setGraphicOnAir: (id, onAir) => director.setGraphicOnAir(id, onAir),
+      focusCamera: (carIdx) => sim.focusCamera(carIdx, null),
+      setBattle: (pair) => director.setBattle(pair),
+      setFocusCar: (carIdx) => director.setFocusCar(carIdx),
+      setLowerThirdCar: (carIdx) => director.setLowerThirdCar(carIdx),
+      setFavoriteCar: (carIdx) => director.setFavoriteCar(carIdx),
+      showEvent: (id) => director.showEvent(id),
+      setOverlaysHidden: (hidden) => director.setOverlaysHidden(hidden),
+      setTowerMode: (mode) => {
+        directorPresets().setSettings('tower', {mode})
+        publishDirectorSettings()
+      },
+      setTowerClass: (classId) => director.setTowerClass(classId)
+    })
+  )
   overlayServer.start()
   seedOverlaySettings()
 

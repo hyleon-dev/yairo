@@ -132,7 +132,18 @@ export function Dropdown({ value, options, ariaLabel, onChange, onOpen, classNam
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={handleKeyDown}
       >
-        <span className="dropdown-value">{selected?.label ?? ''}</span>
+        {/* All labels share one grid cell, so the widest one sets the width. Only the selected one is visible. */}
+        <span className="dropdown-value">
+          {options.map((option) => (
+            <span
+              key={option.value}
+              className={`dropdown-value-label ${option === selected ? 'selected' : ''}`}
+              aria-hidden={option !== selected}
+            >
+              {option.label}
+            </span>
+          ))}
+        </span>
         <ChevronDown className="dropdown-chevron" />
       </button>
       {open && (

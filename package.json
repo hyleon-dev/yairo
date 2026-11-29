@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "dev:mock": "cross-env IRSDK_MOCK=1 electron-vite dev",
+    "dev:mock-spectate": "cross-env IRSDK_MOCK=1 IRSDK_MOCK_SPECTATE=1 electron-vite dev",
     "dev:document": "cross-env ANONYMIZE_DRIVER_NAMES=1 OVERLAY_SCREENSHOTS=1 electron-vite dev",
     "dev:debug": "electron-vite dev --inspect --sourcemap",
     "dump:iracing": "tsx scripts/dump-iracing-data.js",
@@ -16,10 +17,12 @@
     "lmu:gen-offsets": "scripts\\lmu-offsets\\gen-lmu-offsets.bat",
     "iracing:build-trackmaps": "node scripts/build-trackmap-registry.js",
     "general:build-manufacturer-logos": "node scripts/build-manufacturer-logos.js",
+    "test": "vitest run",
     "build": "electron-vite build",
     "build:win": "electron-vite build && electron-builder --win --publish never"
   },
   "dependencies": {
+    "@fontsource/titillium-web": "^5.3.0",
     "flag-icons": "^7.5.0",
     "js-yaml": "^4.3.2",
     "koffi": "^3.3.2",
@@ -41,7 +44,8 @@
     "electron-builder": "^26.15.3",
     "electron-vite": "^2.3.0",
     "tsx": "^4.23.15",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vitest": "^4.1.12"
   },
   "build": {
     "appId": "de.hyleon.yairo",

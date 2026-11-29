@@ -1,7 +1,8 @@
 import type { IrsdkLike } from './iracingSource'
 import { IRSDK_VERSION, IrsdkSharedMemory, type IrsdkHeader } from './irsdkSharedMemory'
 import { decodeSessionString, LazyTelemetry, parseSessionYaml, parseVarHeaders } from './irsdkParse'
-import type { DriverInfo, SessionList, TelemetryVarList, WeekendInfo } from './irsdkTypes'
+import { switchCameraToCar } from './irsdkBroadcast'
+import type { CameraInfo, DriverInfo, SessionList, TelemetryVarList, WeekendInfo } from './irsdkTypes'
 
 const VAR_HEADER_SIZE = 144
 const sleepArray = new Int32Array(new SharedArrayBuffer(4))
@@ -61,6 +62,14 @@ export class IrsdkClient implements IrsdkLike {
 
   getSessionInfo(): SessionList | null {
     return (this.sessionData?.SessionInfo as SessionList | undefined) ?? null
+  }
+
+  switchCamera(carNumber: string, groupNum: number): void {
+    if (!switchCameraToCar(carNumber, groupNum)) console.warn(`[iracing] could not switch camera to car #${carNumber}`)
+  }
+
+  getCameraInfo(): CameraInfo | null {
+    return (this.sessionData?.CameraInfo as CameraInfo | undefined) ?? null
   }
 
   private reset(): void {

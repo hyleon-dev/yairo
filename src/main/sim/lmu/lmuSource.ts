@@ -8,10 +8,32 @@ import {
   type TrackSurfaceStatus,
   type WheelDamage
 } from '../../../shared/types'
-import type { SimCar, SimPlayerCar, SimSession, SimShiftLights, SimSnapshot, SimSource } from '../snapshot'
+import type {
+  SimCamera,
+  SimCar,
+  SimPlayerCar,
+  SimSession,
+  SimSessionState,
+  SimShiftLights,
+  SimSkies,
+  SimSnapshot,
+  SimSource,
+  SimWeather
+} from '../snapshot'
 import { LmuSharedMemory } from './lmuSharedMemory'
 import { parseFrame, type LmuFrame, type LmuScoringInfo, type LmuTelemetry, type LmuVec3, type LmuVehicleScoring, type LmuWheel } from './lmuParse'
-import { isRestReachable, LmuCarNumbers, LmuFocusPoller, LmuPitMenu, LmuNationalities, LmuSessionWatcher, LmuTrackShapeLoader, toMapPoint } from './lmuRest'
+import {
+  isRestReachable,
+  LMU_CAMERA_GROUPS,
+  LmuFocusPoller,
+  LmuGameState,
+  LmuNationalities,
+  LmuPitMenu,
+  LmuSessionWatcher,
+  LmuStandings,
+  LmuTrackShapeLoader,
+  toMapPoint
+} from './lmuRest'
 
 // LMU sends telemetry at 100 Hz. Overlays don't need more than this.
 const FRAME_INTERVAL_MS = 1000 / 30
@@ -52,15 +74,30 @@ const FLAG_BLUE = 6
 const SECTOR_FLAG_YELLOW = 1
 const YELLOW_STATE_PENDING = 1
 const FINISH_STATUS_FINISHED = 1
+const FINISH_STATUS_DNF = 2
+const PIT_STATE_STOPPED = 4
 const FINISH_STATUS_DQ = 3
 const FIRST_RACE_SESSION = 10
 const GREEN_FLAG_SEC = 5
 
-const GAME_PHASE = { green: 5, fullCourseYellow: 6, stopped: 7, over: 8, paused: 9 } as const
+const GAME_PHASE = { gridWalk: 2, countdown: 4, green: 5, fullCourseYellow: 6, stopped: 7, over: 8, paused: 9 } as const
+const DRY_PATH_WETNESS = 0.02
+const WETNESS_LEVELS = 6
+const MPS_TO_KPH = 3.6
 
 export type NationalityLookup = Pick<LmuNationalities, 'lookup'>
-export type CarNumberLookup = Pick<LmuCarNumbers, 'lookup'>
+export type StandingsLookup = Pick<LmuStandings, 'carNumber' | 'teamName'>
 export type PitMenuState = Pick<LmuPitMenu, 'veTargetPct' | 'pitStopTimeSec'>
+export type GameStateInfo = Pick<LmuGameState, 'isReplay' | 'windMps'>
+
+export interface LmuRestData {
+  focusCarId: number
+  cameraGroupId: number
+  nationalities: NationalityLookup
+  standings: StandingsLookup
+  pitMenu: PitMenuState
+  gameState: GameStateInfo
+}
 
 const sleepArray = new Int32Array(new SharedArrayBuffer(4))
 
@@ -68,7 +105,8 @@ export class LmuSource implements SimSource {
   readonly name = 'lmu'
   private readonly shm = new LmuSharedMemory()
   private readonly focus = new LmuFocusPoller()
-  private readonly carNumbers = new LmuCarNumbers()
+  private readonly standings = new LmuStandings()
+  private readonly gameState = new LmuGameState()
   private readonly pitMenu = new LmuPitMenu()
   private readonly nationalities = new LmuNationalities()
   private readonly trackShape = new LmuTrackShapeLoader()
@@ -87,13 +125,15 @@ export class LmuSource implements SimSource {
     if (this.shm.open()) {
       this.needsSetup = false
       this.focus.start()
-      this.carNumbers.start()
+      this.standings.start()
+      this.gameState.start()
       this.pitMenu.start()
       this.nationalities.start()
       this.session.start()
     } else {
       this.focus.stop()
-      this.carNumbers.stop()
+      this.standings.stop()
+      this.gameState.stop()
       this.pitMenu.stop()
       this.nationalities.stop()
       this.session.stop()
@@ -132,12 +172,17 @@ export class LmuSource implements SimSource {
 
   close(): void {
     this.focus.stop()
-    this.carNumbers.stop()
+    this.standings.stop()
+    this.gameState.stop()
     this.pitMenu.stop()
     this.nationalities.stop()
     this.session.stop()
     this.trackShape.reset()
     this.shm.close()
+  }
+
+  focusCamera(carIdx: number, groupId: number | null): void {
+    void this.focus.focus(carIdx, groupId)
   }
 
   read(): SimSnapshot | null {
@@ -147,8 +192,20 @@ export class LmuSource implements SimSource {
     const { trackName, lapDist } = frame.scoring
     this.trackShape.update(trackName ? `${trackName}|${lapDist.toFixed(0)}` : '', lapDist)
     const showGreen = this.greenFlag.update(frame.scoring.gamePhase, frame.scoring.currentET)
-    return { ...buildSnapshot(frame, this.focus.focusCarId, this.nationalities, this.carNumbers, this.pitMenu, showGreen), trackShape: this.trackShape.shape }
+    const rest: LmuRestData = {
+      focusCarId: this.focus.focusCarId,
+      cameraGroupId: this.focus.cameraGroupId,
+      nationalities: this.nationalities,
+      standings: this.standings,
+      pitMenu: this.pitMenu,
+      gameState: this.gameState
+    }
+    return { ...buildSnapshot(frame, rest, showGreen), trackShape: this.trackShape.shape }
   }
+}
+
+function buildCamera(carIdx: number, groupId: number): SimCamera {
+  return { carIdx, groupId, groups: [...LMU_CAMERA_GROUPS] }
 }
 
 // LMU has no green flag of its own. Green shows for a moment when the session goes green, like in iRacing.
@@ -169,14 +226,8 @@ export class GreenFlagTimer {
   }
 }
 
-export function buildSnapshot(
-  frame: LmuFrame,
-  focusCarId: number,
-  nationalities: NationalityLookup,
-  carNumbers: CarNumberLookup,
-  pitMenu: PitMenuState,
-  showGreen: boolean
-): SimSnapshot {
+export function buildSnapshot(frame: LmuFrame, rest: LmuRestData, showGreen: boolean): SimSnapshot {
+  const { focusCarId, pitMenu } = rest
   const { scoring, vehicles } = frame
   const telemetryById = new Map(frame.telemetry.map((t) => [t.id, t]))
   const own = vehicles.find((v) => v.isPlayer)
@@ -188,12 +239,14 @@ export function buildSnapshot(
 
   return {
     sim: 'lmu',
-    session: buildSession(frame, own, showGreen),
+    session: buildSession(frame, own, showGreen, rest.gameState),
     ownCarIdx,
     focusCarIdx: isDriving || !focusIsKnown ? ownCarIdx : focusCarId,
+    camera: buildCamera(focusIsKnown ? focusCarId : -1, rest.cameraGroupId),
     isDriving,
+    isReplay: rest.gameState.isReplay,
     player: isDriving && own && ownTelemetry ? buildPlayerCar(own, ownTelemetry, scoring, pitMenu) : null,
-    cars: buildCars(frame, telemetryById, nationalities, carNumbers)
+    cars: buildCars(frame, telemetryById, rest)
   }
 }
 
@@ -209,7 +262,7 @@ function isLastLap(frame: LmuFrame, leader: LmuVehicleScoring | undefined): bool
   const { scoring } = frame
   if (scoring.session < FIRST_RACE_SESSION || scoring.gamePhase !== GAME_PHASE.green) return false
   if (!leader || leader.finishStatus !== 0) return false
-  if (scoring.maxLaps > 0 && scoring.maxLaps < UNLIMITED_LAPS_THRESHOLD) return leader.totalLaps === scoring.maxLaps - 1
+  if (hasLapLimit(scoring.maxLaps)) return leader.totalLaps === scoring.maxLaps - 1
   // Timed race: the leader's next crossing after the time runs out ends it.
   return scoring.sessionTimeRemaining <= 0
 }
@@ -249,7 +302,53 @@ function sessionFlags(
   return flags
 }
 
-function buildSession(frame: LmuFrame, own: LmuVehicleScoring | undefined, showGreen: boolean): SimSession {
+// Paused (9) is a heartbeat, the real phase is unknown then.
+function sessionState(frame: LmuFrame): SimSessionState | undefined {
+  const { gamePhase } = frame.scoring
+  if (gamePhase === GAME_PHASE.paused) return undefined
+  if (gamePhase <= GAME_PHASE.gridWalk) return 'get-in-car'
+  if (gamePhase <= GAME_PHASE.countdown) return 'parade'
+  // Live: 8 starts when the leader takes the chequered flag (GPHASE_CHECKERED over REST), not when all cars are done.
+  if (gamePhase === GAME_PHASE.over) return 'checkered'
+  if (frame.vehicles.some((v) => v.finishStatus === FINISH_STATUS_FINISHED)) return 'checkered'
+  return 'racing'
+}
+
+function hasLapLimit(maxLaps: number): boolean {
+  return maxLaps > 0 && maxLaps < UNLIMITED_LAPS_THRESHOLD
+}
+
+// LMU sky scale: 0 clear, 1 light clouds, 2 partially cloudy, 3 mostly cloudy, 4 overcast.
+// Higher values are overcast with rain.
+function skies(cloudCoverage: number): SimSkies {
+  if (cloudCoverage === 0) return 'clear'
+  if (cloudCoverage <= 2) return 'partly-cloudy'
+  if (cloudCoverage === 3) return 'mostly-cloudy'
+  return 'overcast'
+}
+
+// To irsdk_TrackWetness: 1 = dry ... 7 = extremely wet.
+function trackWetness(avgPathWetness: number): number {
+  if (avgPathWetness <= DRY_PATH_WETNESS) return 1
+  return Math.min(7, 2 + Math.floor(avgPathWetness * WETNESS_LEVELS))
+}
+
+function buildWeather(scoring: LmuScoringInfo, gameState: GameStateInfo): SimWeather {
+  return {
+    skies: skies(scoring.cloudCoverage),
+    rain: scoring.raining,
+    windKph: (gameState.windMps ?? 0) * MPS_TO_KPH,
+    trackWetness: trackWetness(scoring.avgPathWetness),
+    declaredWet: false
+  }
+}
+
+function buildSession(
+  frame: LmuFrame,
+  own: LmuVehicleScoring | undefined,
+  showGreen: boolean,
+  gameState: GameStateInfo
+): SimSession {
   const { scoring, vehicles } = frame
   const leader = vehicles.find((v) => v.place === 1)
 
@@ -261,10 +360,10 @@ function buildSession(frame: LmuFrame, own: LmuVehicleScoring | undefined, showG
     trackLengthM: scoring.lapDist,
     sessionTimeSec: scoring.currentET,
     timeRemainSec: scoring.sessionTimeRemaining >= 0 ? scoring.sessionTimeRemaining : null,
-    lapsRemain:
-      scoring.maxLaps > 0 && scoring.maxLaps < UNLIMITED_LAPS_THRESHOLD
-        ? Math.max(0, scoring.maxLaps - (leader?.totalLaps ?? 0))
-        : null,
+    lapsRemain: hasLapLimit(scoring.maxLaps) ? Math.max(0, scoring.maxLaps - (leader?.totalLaps ?? 0)) : null,
+    lapsTotal: hasLapLimit(scoring.maxLaps) ? scoring.maxLaps : null,
+    state: sessionState(frame),
+    weather: buildWeather(scoring, gameState),
     airTemp: scoring.ambientTemp,
     airTempUnit: 'C',
     trackTemp: scoring.trackTemp,
@@ -308,15 +407,18 @@ function extrapolatedLapDist(vehicle: LmuVehicleScoring, telemetry: LmuTelemetry
   return vehicle.lapDist + speedMs(telemetry.localVel) * age
 }
 
-function surfaceStatus(vehicle: LmuVehicleScoring): TrackSurfaceStatus {
-  if (vehicle.inGarageStall) return 'in-pit-stall'
+// A retired car is moved to its garage stall, so it counts as out, not as a pit stop.
+// mInGarageStall stays false during a pit stop, only mPitState shows the stop.
+function surfaceStatus(vehicle: LmuVehicleScoring): TrackSurfaceStatus | null {
+  if (vehicle.finishStatus === FINISH_STATUS_DNF || vehicle.finishStatus === FINISH_STATUS_DQ) return null
+  if (vehicle.inGarageStall || vehicle.pitState === PIT_STATE_STOPPED) return 'in-pit-stall'
   if (vehicle.inPits) return 'approaching-pits'
   return 'on-track'
 }
 
 // Fallback until REST answers, e.g. "Heart of Racing Team 2026 #27:WEC".
-function carNumber(vehicle: LmuVehicleScoring, carNumbers: CarNumberLookup): string {
-  return carNumbers.lookup(vehicle.id) ?? vehicle.vehicleName.match(/#(\d+)/)?.[1] ?? String(vehicle.id)
+function carNumber(vehicle: LmuVehicleScoring, standings: StandingsLookup): string {
+  return standings.carNumber(vehicle.id) ?? vehicle.vehicleName.match(/#(\d+)/)?.[1] ?? String(vehicle.id)
 }
 
 // LMU has no driver IDs (SteamID is 0 offline). Hash of the name, negative so it never
@@ -330,8 +432,7 @@ function driverIdFromName(name: string): number {
 function buildCars(
   frame: LmuFrame,
   telemetryById: Map<number, LmuTelemetry>,
-  nationalities: NationalityLookup,
-  carNumbers: CarNumberLookup
+  rest: Pick<LmuRestData, 'nationalities' | 'standings'>
 ): SimCar[] {
   const { scoring } = frame
 
@@ -348,8 +449,8 @@ function buildCars(
         surface: surfaceStatus(vehicle),
         driverId: driverIdFromName(vehicle.driverName),
         driverName: vehicle.driverName,
-        teamName: '',
-        carNumber: carNumber(vehicle, carNumbers),
+        teamName: rest.standings.teamName(vehicle.id) ?? '',
+        carNumber: carNumber(vehicle, rest.standings),
         carId: -1,
         carName: telemetry?.vehicleModel ?? '',
         classId,
@@ -359,12 +460,14 @@ function buildCars(
         iRating: null,
         licString: null,
         licColorHex: null,
-        flagIsoCode: nationalities.lookup(vehicle.vehFilename, vehicle.driverName, vehicle.isPlayer),
+        flagIsoCode: rest.nationalities.lookup(vehicle.vehFilename, vehicle.driverName, vehicle.isPlayer),
         incidentCount: -1,
         position: vehicle.place,
         lap: vehicle.totalLaps + 1,
         lapsCompleted: vehicle.totalLaps,
         lapDistPct: wrapLapDistPct(extrapolatedLapDist(vehicle, telemetry, scoring.currentET), scoring.lapDist),
+        onPitRoad: vehicle.inPits,
+        tireCompound: telemetry?.frontTireCompoundIndex ?? -1,
         gapToLeaderSec: vehicle.timeBehindLeader,
         bestLapTime: vehicle.bestLapTime,
         lastLapTime: vehicle.lastLapTime,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Copy, FolderOpen, Import, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
-import type { PresetImportResult, PresetInfo, PresetNotice, PresetState } from '../../../shared/types'
+import type { PresetApi } from '../../../preload/index'
+import type { PresetImportResult, PresetInfo, PresetNotice, PresetState, SimulatorId } from '../../../shared/types'
 import { messages } from '../../../shared/messages'
 import { DialogModal, TextInputModal } from './Modals'
 import { Dropdown } from './Dropdown'
@@ -24,17 +25,25 @@ function noticeText(notice: PresetNotice): string {
   return notice.kind === 'fallback' ? m.noticeFallback(notice.activeName) : m.noticeDefaultCreated
 }
 
-function importResultModal(result: PresetImportResult): ModalState {
+export type PresetPickerKind = 'overlay' | 'director'
+
+function importResultModal(result: PresetImportResult, kind: PresetPickerKind): ModalState {
   switch (result.status) {
     case 'canceled':
       return null
     case 'conflict':
       return { kind: 'conflict', name: result.name, existingName: result.existingName }
     case 'error':
-      return { kind: 'message', title: m.importFailedTitle, lines: [m.importErrors[result.reason]] }
+      return {
+        kind: 'message',
+        title: m.importFailedTitle,
+        lines: [result.reason === 'wrong-kind' ? m.wrongKind[kind] : m.importErrors[result.reason]]
+      }
     case 'imported': {
       const lines = [
-        result.activated ? m.importDone(result.name) : m.importDoneOtherSim(result.name, simulatorNames[result.scope].name)
+        result.activated
+          ? m.importDone(result.name)
+          : m.importDoneOtherSim(result.name, simulatorNames[result.scope as SimulatorId].name)
       ]
       if (result.corrected > 0) lines.push(m.importCorrected(result.corrected))
       return { kind: 'message', title: m.importDoneTitle, lines }
@@ -42,9 +51,15 @@ function importResultModal(result: PresetImportResult): ModalState {
   }
 }
 
-export function PresetPicker({ state, disabled }: { state: PresetState; disabled?: boolean }) {
+interface PresetPickerProps {
+  api: PresetApi
+  state: PresetState
+  kind: PresetPickerKind
+  disabled?: boolean
+}
+
+export function PresetPicker({ api, state, kind, disabled }: PresetPickerProps) {
   const [modal, setModal] = useState<ModalState>(null)
-  const api = window.overlayApi
   const active = state.presets.find((preset) => preset.id === state.activeId)
   const activeName = active?.name ?? ''
 
@@ -58,11 +73,11 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
   const close = () => setModal(null)
 
   const handleImport = () => {
-    api.importPreset().then((result) => setModal(importResultModal(result)))
+    api.import().then((result) => setModal(importResultModal(result, kind)))
   }
 
   const handleExport = () => {
-    api.exportPreset(state.activeId).then((result) => {
+    api.export(state.activeId).then((result) => {
       if (result === 'failed') setModal({ kind: 'message', title: m.exportFailedTitle, lines: [m.exportFailed] })
     })
   }
@@ -87,9 +102,9 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
             onCancel={close}
             onConfirm={(name) => {
               close()
-              if (modal.mode === 'create') api.createPreset(name)
-              else if (modal.mode === 'duplicate') api.duplicatePreset(state.activeId, name)
-              else api.renamePreset(state.activeId, name)
+              if (modal.mode === 'create') api.create(name)
+              else if (modal.mode === 'duplicate') api.duplicate(state.activeId, name)
+              else api.rename(state.activeId, name)
             }}
           />
         )
@@ -99,7 +114,7 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
         return (
           <DialogModal
             title={m.deleteTitle}
-            lines={isLast ? [m.deleteMessage(activeName), m.deleteLastHint] : [m.deleteMessage(activeName)]}
+            lines={isLast ? [m.deleteMessage(activeName), kind === 'director' ? m.deleteLastHintDirector : m.deleteLastHint] : [m.deleteMessage(activeName)]}
             onClose={close}
             actions={[
               { label: m.cancel, variant: 'secondary', onClick: close },
@@ -108,7 +123,7 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
                 variant: 'danger',
                 onClick: () => {
                   close()
-                  api.deletePreset(state.activeId)
+                  api.remove(state.activeId)
                 }
               }
             ]}
@@ -118,7 +133,7 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
       case 'conflict': {
         const resolve = (choice: 'overwrite' | 'copy' | 'cancel') => {
           close()
-          api.resolvePresetImport(choice).then((result) => setModal(importResultModal(result)))
+          api.resolveImport(choice).then((result) => setModal(importResultModal(result, kind)))
         }
         return (
           <DialogModal
@@ -152,7 +167,7 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
     { label: m.deleteBtn, icon: <Trash2 />, onClick: () => setModal({ kind: 'delete' }) },
     { label: m.importBtn, icon: <Import />, onClick: handleImport },
     { label: m.exportBtn, icon: <Upload />, onClick: handleExport },
-    { label: m.openFolderBtn, icon: <FolderOpen />, onClick: () => api.openPresetFolder() }
+    { label: m.openFolderBtn, icon: <FolderOpen />, onClick: () => api.openFolder() }
   ]
 
   return (
@@ -165,7 +180,7 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
             className="overlay-in-line-button"
             title={m.dismiss}
             aria-label={m.dismiss}
-            onClick={() => api.dismissPresetNotices()}
+            onClick={() => api.dismissNotices()}
           >
             <X />
           </button>
@@ -180,8 +195,8 @@ export function PresetPicker({ state, disabled }: { state: PresetState; disabled
           label: optionLabel(preset, duplicateNames),
           disabled: !preset.valid
         }))}
-        onOpen={() => api.refreshPresets()}
-        onChange={(id) => api.activatePreset(id)}
+        onOpen={() => api.refresh()}
+        onChange={(id) => api.activate(id)}
       />
       <div className="preset-actions">
         {iconButtons.map((button) => (

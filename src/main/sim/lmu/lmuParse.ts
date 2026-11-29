@@ -24,6 +24,10 @@ export interface LmuScoringInfo {
   inRealtime: boolean
   ambientTemp: number
   trackTemp: number
+  // Same scale as the game's sky setting: 0 clear, 1 light clouds, 2 partially cloudy, ...
+  cloudCoverage: number
+  raining: number // 0..1
+  avgPathWetness: number // 0..1
 }
 
 export interface LmuVehicleScoring {
@@ -48,6 +52,8 @@ export interface LmuVehicleScoring {
   estimatedLapTime: number
   flag: number
   inGarageStall: boolean
+  // Live, one higher than the header says: 2 entering, 4 stopped, 5 exiting.
+  pitState: number
 }
 
 export interface LmuWheel {
@@ -77,6 +83,7 @@ export interface LmuTelemetry {
   deltaBest: number
   vehicleModel: string
   vehicleClass: number // IP_VehicleClass
+  frontTireCompoundIndex: number
   overheating: boolean
   partsDetached: boolean // any part except wheels
   dentSeverity: number[] // 8 zones around the car, 0 none, 1 some, 2 more
@@ -120,7 +127,10 @@ function parseScoringInfo(buf: Buffer): LmuScoringInfo {
     sectorFlags: [0, 1, 2].map((i) => buf.readInt8(b + s.mSectorFlag + i)) as [number, number, number],
     inRealtime: buf.readUInt8(b + s.mInRealtime) !== 0,
     ambientTemp: buf.readDoubleLE(b + s.mAmbientTemp),
-    trackTemp: buf.readDoubleLE(b + s.mTrackTemp)
+    trackTemp: buf.readDoubleLE(b + s.mTrackTemp),
+    cloudCoverage: buf.readUInt8(b + s.mCloudCoverage),
+    raining: buf.readDoubleLE(b + s.mRaining),
+    avgPathWetness: buf.readDoubleLE(b + s.mAvgPathWetness)
   }
 }
 
@@ -148,7 +158,8 @@ function parseVehicle(buf: Buffer, idx: number): LmuVehicleScoring {
     timeBehindLeader: buf.readDoubleLE(b + v.mTimeBehindLeader),
     estimatedLapTime: buf.readDoubleLE(b + v.mEstimatedLapTime),
     flag: buf.readUInt8(b + v.mFlag),
-    inGarageStall: buf.readUInt8(b + v.mInGarageStall) !== 0
+    inGarageStall: buf.readUInt8(b + v.mInGarageStall) !== 0,
+    pitState: buf.readUInt8(b + v.mPitState)
   }
 }
 
@@ -185,6 +196,7 @@ function parseTelemetry(buf: Buffer, idx: number): LmuTelemetry {
     deltaBest: buf.readDoubleLE(b + t.mDeltaBest),
     vehicleModel: str(buf, b + t.mVehicleModel, 30),
     vehicleClass: buf.readUInt8(b + t.mVehicleClass),
+    frontTireCompoundIndex: buf.readUInt8(b + t.mFrontTireCompoundIndex),
     overheating: buf.readUInt8(b + t.mOverheating) !== 0,
     partsDetached: buf.readUInt8(b + t.mDetached) !== 0,
     dentSeverity: Array.from({ length: 8 }, (_, i) => buf.readUInt8(b + t.mDentSeverity + i)),

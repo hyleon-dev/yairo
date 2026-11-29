@@ -7,6 +7,7 @@ import type {
   TrackMapData,
   TrackShape
 } from '../shared/types'
+import type { BattlePair, DirectorFrame } from '../shared/director'
 
 // Messages simWorker.ts (worker thread) sends to simService.ts
 // (main thread) via postMessage.
@@ -19,6 +20,8 @@ export type SimWorkerMessage =
     | { type: 'relative'; data: RelativeData }
     | { type: 'trackmap'; data: TrackMapData }
     | { type: 'flags'; data: FlagsData }
+    // Only while the TV director mode runs, throttled (see simWorker.ts).
+    | { type: 'director-frame'; data: DirectorFrame }
     // Only sent when the track layout changes.
     | { type: 'track-shape'; data: TrackShape | null }
     // One or more drivers completed a lap since the last tick (see
@@ -35,6 +38,9 @@ export type SimWorkerMessage =
 export type SimWorkerCommand =
     | { type: 'set-relative-window'; ahead: number; behind: number }
     | { type: 'set-standings-window'; ahead: number; behind: number; topCount: number }
+    | { type: 'set-director-enabled'; enabled: boolean }
+    | { type: 'focus-camera'; carIdx: number; groupId: number | null }
+    | { type: 'set-battles'; pair: BattlePair | null; focusCarIdx: number | null; trendLaps: number }
     // Ends the worker between two frames. Worker.terminate() during a blocking native
     // SDK call crashes the whole process (napi_throw into a dying environment).
     | { type: 'stop' }

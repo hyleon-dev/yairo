@@ -1,9 +1,28 @@
 import { FakeIRacingSDK } from './irsdkFake'
 import { IrsdkClient } from './irsdkClient'
-import type { DriverInfo, SessionInfo, SessionList, SessionResultsPosition, TelemetryVarList, WeekendInfo } from './irsdkTypes'
+import type {
+  CameraInfo,
+  DriverInfo,
+  SessionInfo,
+  SessionList,
+  SessionResultsPosition,
+  TelemetryVarList,
+  WeekendInfo
+} from './irsdkTypes'
 import { flairNameToIsoCode } from '../../nationFlags'
 import { FLAG_BITS, type TireWheelData, type TiresData, type TrackSurfaceStatus } from '../../../shared/types'
-import type { SimCar, SimPlayerCar, SimSession, SimSnapshot, SimSource } from '../snapshot'
+import type {
+  SimCamera,
+  SimCameraGroup,
+  SimCar,
+  SimPlayerCar,
+  SimSession,
+  SimSessionState,
+  SimSkies,
+  SimSnapshot,
+  SimSource,
+  SimWeather
+} from '../snapshot'
 
 export interface IrsdkLike {
   startSDK(): boolean
@@ -13,6 +32,8 @@ export interface IrsdkLike {
   getDriverInfo(): DriverInfo | null
   getWeekendInfo(): WeekendInfo | null
   getSessionInfo(): SessionList | null
+  getCameraInfo?(): CameraInfo | null
+  switchCamera?(carNumber: string, groupNum: number): void
 }
 
 export function createIrsdk(): IrsdkLike {
@@ -42,6 +63,13 @@ export class IracingSource implements SimSource {
     this.sdk.stopSDK?.()
   }
 
+  focusCamera(carIdx: number, groupId: number | null): void {
+    const driver = this.sdk.getDriverInfo()?.Drivers?.find((d) => d.CarIdx === carIdx)
+    if (!driver) return
+    const group = groupId ?? this.sdk.getTelemetry().CamGroupNumber?.value?.[0] ?? 0
+    this.sdk.switchCamera?.(String(driver.CarNumber), group)
+  }
+
   read(): SimSnapshot | null {
     const raw = this.sdk.getTelemetry()
     if (!raw) return null
@@ -58,7 +86,10 @@ export class IracingSource implements SimSource {
       session: buildSession(raw, driverInfo, weekendInfo, sessionInfo),
       ownCarIdx,
       focusCarIdx: resolveFocusCarIdx(raw, ownCarIdx),
+      camera: buildCamera(raw, this.sdk.getCameraInfo?.() ?? null),
       isDriving,
+      isReplay: isReplay(raw),
+      radioCarIdx: raw.RadioTransmitCarIdx?.value?.[0] ?? -1,
       player: isDriving ? buildPlayerCar(raw, driverInfo) : null,
       cars: buildCars(raw, driverInfo, sessionInfo, ownCarIdx)
     }
@@ -103,12 +134,21 @@ function buildSession(
     sessionTimeSec: raw.SessionTime?.value?.[0] ?? 0,
     timeRemainSec: raw.SessionTimeRemain?.value?.[0] ?? null,
     lapsRemain: raw.SessionLapsRemainEx?.value?.[0] ?? null,
+    lapsTotal: lapsTotal(raw.SessionLapsTotal?.value?.[0]),
+    state: sessionState(raw.SessionState?.value?.[0]),
     airTemp: raw.AirTemp?.value?.[0] ?? 0,
     airTempUnit: raw.AirTemp?.unit ?? '',
     trackTemp: raw.TrackTempCrew?.value?.[0] ?? 0,
     trackTempUnit: raw.TrackTempCrew?.unit ?? '',
     grip: resolveGripState(sessionInfo?.Sessions, sessionNum),
     flags: raw.SessionFlags?.value?.[0] ?? 0,
+    trackInfo: {
+      configName: weekendInfo?.TrackConfigName ?? '',
+      city: weekendInfo?.TrackCity ?? '',
+      country: weekendInfo?.TrackCountry ?? '',
+      turns: typeof weekendInfo?.TrackNumTurns === 'number' ? weekendInfo.TrackNumTurns : null
+    },
+    weather: buildWeather(raw),
     currentDriverIncidentCount: raw.PlayerCarDriverIncidentCount?.value?.[0] ?? -1,
     teamIncidentCount: raw.PlayerCarTeamIncidentCount?.value?.[0] ?? -1,
     incidentLimit: rawIncidentLimit != null ? String(rawIncidentLimit) : '',
@@ -176,6 +216,8 @@ function buildCars(
   const lapsCompleted = raw.CarIdxLapCompleted?.value ?? []
   const lapDistPct = raw.CarIdxLapDistPct?.value ?? []
   const trackSurface = raw.CarIdxTrackSurface?.value ?? []
+  const onPitRoad = raw.CarIdxOnPitRoad?.value ?? []
+  const tireCompounds = raw.CarIdxTireCompound?.value ?? []
   // TODO SDK doc only says "race time behind leader". Not verified whether
   //  this is scoped to the car's own class or the overall race leader in a
   //  multiclass session.
@@ -241,6 +283,8 @@ function buildCars(
       lap: laps[carIdx] ?? 0,
       lapsCompleted: lapsCompleted[carIdx] ?? 0,
       lapDistPct: lapDistPct[carIdx] ?? 0,
+      onPitRoad: onPitRoad[carIdx] ?? false,
+      tireCompound: tireCompounds[carIdx] ?? -1,
       gapToLeaderSec: gapToLeader[carIdx] ?? 0,
       bestLapTime: bestLapTimes[carIdx] ?? -1,
       lastLapTime: lastLapTimes[carIdx] ?? -1,
@@ -260,6 +304,46 @@ function buildCars(
         : undefined
     }
   })
+}
+
+// Cached, the YAML only changes with a session update.
+let lastCameraInfo: CameraInfo | null = null
+let lastCameraGroups: SimCameraGroup[] = []
+
+function buildCamera(raw: TelemetryVarList, info: CameraInfo | null): SimCamera {
+  if (info !== lastCameraInfo) {
+    lastCameraInfo = info
+    lastCameraGroups = (info?.Groups ?? [])
+      .filter((group) => !group.IsScenic && typeof group.GroupNum === 'number')
+      .map((group) => ({ id: group.GroupNum, name: String(group.GroupName ?? group.GroupNum) }))
+  }
+  return {
+    carIdx: raw.CamCarIdx?.value?.[0] ?? -1,
+    groupId: raw.CamGroupNumber?.value?.[0] ?? -1,
+    groups: lastCameraGroups
+  }
+}
+
+// SessionLapsTotal is 32767 for sessions without a lap limit.
+const UNLIMITED_LAPS = 32767
+
+function lapsTotal(raw: number | undefined): number | null | undefined {
+  if (raw === undefined) return undefined
+  return raw <= 0 || raw >= UNLIMITED_LAPS ? null : raw
+}
+
+// irsdk_SessionState from irsdk_defines.h.
+const SESSION_STATES: Record<number, SimSessionState> = {
+  1: 'get-in-car',
+  2: 'warmup',
+  3: 'parade',
+  4: 'racing',
+  5: 'checkered',
+  6: 'cooldown'
+}
+
+function sessionState(raw: number | undefined): SimSessionState | undefined {
+  return raw === undefined ? undefined : SESSION_STATES[raw]
 }
 
 // Maps irsdk_TrkLoc (see irsdk_defines.h) to internal states.
@@ -322,6 +406,27 @@ const LICENSE_COLORS: Record<string, string> = {
   B: '#33CC00',
   A: '#006EFF',
   P: '#7C00FF'
+}
+
+const SKIES: SimSkies[] = ['clear', 'partly-cloudy', 'mostly-cloudy', 'overcast']
+
+function buildWeather(raw: TelemetryVarList): SimWeather {
+  return {
+    skies: SKIES[raw.Skies?.value?.[0] ?? -1] ?? null,
+    rain: raw.Precipitation?.value?.[0] ?? 0,
+    windKph: (raw.WindVel?.value?.[0] ?? 0) * 3.6,
+    trackWetness: raw.TrackWetness?.value?.[0] ?? 0,
+    declaredWet: raw.WeatherDeclaredWet?.value?.[0] ?? false
+  }
+}
+
+// iRacing shows the live picture through the replay system too, e.g. while spectating.
+// IsReplayPlaying is then true, but the tape stays at its end.
+const LIVE_REPLAY_MAX_FRAMES_FROM_END = 60
+
+function isReplay(raw: TelemetryVarList): boolean {
+  if (!(raw.IsReplayPlaying?.value?.[0] ?? false)) return false
+  return (raw.ReplayFrameNumEnd?.value?.[0] ?? 0) > LIVE_REPLAY_MAX_FRAMES_FROM_END
 }
 
 function licenseColorHex(licString: string | undefined): string {

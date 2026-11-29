@@ -169,6 +169,21 @@ LMU provides live tire data, so there the overlay is always visible while drivin
 - Warnings for overheating and lost parts
 - Only for your own car, empty while spectating
 
+### 🎬 TV Director
+
+A broadcast mode for streams: TV style graphics inspired by Formula 1 broadcasts that you add to OBS as browser sources, controlled from a separate director window.
+
+- 16 graphics, e.g. battle with gap trend, driver gaps, head to head, lap times, driver lower third, class leaders, timing tower, event banner, race control feed, track map, session intro and grid / result
+- Ready-made 16:9 scenes with all graphics in one OBS source
+- Click a driver to point the in-game camera at them
+- Detects race events (fastest lap, overtakes, new leader, pit stops, flags, winner, retirements) and shows them in the banner automatically or on demand
+- Multiclass support with own class order and class names
+- Own presets, separate from the overlay presets
+- Stream Deck / HTTP API, e.g. with Bitfocus Companion
+- Works with iRacing and LMU, with a few differences
+
+Open it with the **TV Director** button in the footer of the Control Center. Full documentation: [TV Director](docs/tv-director/README.md)
+
 ### 💾 Presets
 
 Save several setups per simulator, e.g. one for racing and one for streaming, and switch between them in the Control Center (section "Preset").
@@ -227,7 +242,6 @@ In LMU the car number belongs to the livery. Online, several drivers often use t
 
 - **More Overlays** - Weather, Radar (as far as possible), ...
 - **More Games** - Assetto Corsa Games, ...
-- **Broadcast Overlays** - Overlays more focused on design to use in livestreams
 - **Customizability** - Choose colors, fonts, reorder columns, ...
 
 ## Requirements
@@ -265,17 +279,17 @@ npm run dev:document
 
 Dump current iRacing SDK data into JSON
 ```bash
-npm run dump-iracing
+npm run dump:iracing
 ```
 
 Dump current LMU shared memory data into JSON (and the LMU track maps)
 ```bash
-npm run dump-lmu
+npm run dump:lmu
 ```
 
 Regenerate the LMU shared memory offsets after an LMU update changed its headers (needs the MSVC Build Tools)
 ```bash
-npm run gen-lmu-offsets
+npm run lmu:gen-offsets
 ```
 
 #### Build `.exe`

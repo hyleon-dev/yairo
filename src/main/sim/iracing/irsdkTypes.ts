@@ -14,12 +14,19 @@ export interface TelemetryVariable<T extends number | boolean = number> {
   value: T[]
 }
 
-type BoolVarName = 'IsOnTrack' | 'OnPitRoad' | 'LapDeltaToSessionBestLap_OK'
+type BoolVarName = 'IsOnTrack' | 'WeatherDeclaredWet' | 'IsReplayPlaying' | 'OnPitRoad' | 'LapDeltaToSessionBestLap_OK' | 'CarIdxOnPitRoad'
 
 type NumberVarName =
   | 'AirTemp'
   | 'Brake'
   | 'CamCarIdx'
+  | 'ReplayFrameNumEnd'
+  | 'RadioTransmitCarIdx'
+  | 'Skies'
+  | 'Precipitation'
+  | 'WindVel'
+  | 'TrackWetness'
+  | 'CamGroupNumber'
   | 'CarIdxBestLapTime'
   | 'CarIdxEstTime'
   | 'CarIdxF2Time'
@@ -31,6 +38,7 @@ type NumberVarName =
   | 'CarIdxPosition'
   | 'CarIdxRPM'
   | 'CarIdxSessionFlags'
+  | 'CarIdxTireCompound'
   | 'CarIdxTrackSurface'
   | 'Clutch'
   | 'EngineWarnings'
@@ -52,7 +60,9 @@ type NumberVarName =
   | 'RPM'
   | 'SessionFlags'
   | 'SessionLapsRemainEx'
+  | 'SessionLapsTotal'
   | 'SessionNum'
+  | 'SessionState'
   | 'SessionTick'
   | 'SessionTime'
   | 'SessionTimeRemain'
@@ -104,6 +114,10 @@ export interface DriverInfo {
 export interface WeekendInfo {
   TrackID: number
   TrackDisplayName: string
+  TrackConfigName?: string
+  TrackCity?: string
+  TrackCountry?: string
+  TrackNumTurns?: number
   // e.g. "5.79 km"
   TrackLength: string
   WeekendOptions?: {
@@ -125,6 +139,17 @@ export interface SessionInfo {
   SessionType: string
   SessionTrackRubberState?: string
   ResultsPositions?: SessionResultsPosition[] | null
+}
+
+export interface CameraGroup {
+  GroupNum: number
+  GroupName: string
+  // Scenic cameras do not follow a car.
+  IsScenic?: boolean
+}
+
+export interface CameraInfo {
+  Groups: CameraGroup[]
 }
 
 export interface SessionList {

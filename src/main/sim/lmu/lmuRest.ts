@@ -7,6 +7,7 @@ const REQUEST_TIMEOUT_MS = 1000
 const FOCUS_POLL_MS = 500
 const CAR_NUMBER_POLL_MS = 2000
 const PIT_MENU_POLL_MS = 2000
+const GAME_STATE_POLL_MS = 1000
 // The vehicle list is ~600 KB.
 const VEHICLES_TIMEOUT_MS = 5000
 const NATIONALITY_RETRY_MS = 10_000
@@ -40,13 +41,42 @@ async function getJson(route: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<u
   return undefined
 }
 
+async function put(route: string): Promise<void> {
+  try {
+    await fetch(preferredBase + route, { method: 'PUT', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  } catch {
+    // camera switch is best effort
+  }
+}
+
 export async function isRestReachable(): Promise<boolean> {
   return (await getJson('/rest/watch/focus')) !== undefined
 }
 
-// Car (slot ID = mID) the camera follows. -1 if unknown.
+// Camera types of /rest/watch/focus/{cameraType}/... that worked live (replay and online spectating).
+// 0 (TV cockpit) did nothing, 5 (onboard000) showed a trackside camera that got stuck.
+export const LMU_CAMERA_GROUPS = [
+  { id: 1, name: 'Cockpit' },
+  { id: 2, name: 'Nosecam' },
+  { id: 3, name: 'Swingman' },
+  { id: 4, name: 'TV' }
+] as const
+
+// getCameraInfo answers e.g. { cameraName: "NOSECAM", currentCameraGroup: "Driving" }.
+function cameraGroupId(info: unknown): number {
+  const { cameraName, currentCameraGroup } = (info ?? {}) as { cameraName?: unknown; currentCameraGroup?: unknown }
+  if (currentCameraGroup === 'TracksideCycle') return 4
+  if (currentCameraGroup !== 'Driving') return -1
+  if (cameraName === 'COCKPIT') return 1
+  if (cameraName === 'NOSECAM') return 2
+  if (cameraName === 'SWINGMAN') return 3
+  return -1
+}
+
+// Car (slot ID = mID) the camera follows and the camera group. -1 if unknown.
 export class LmuFocusPoller {
   focusCarId = -1
+  cameraGroupId = -1
   private timer: NodeJS.Timeout | null = null
   private busy = false
 
@@ -59,24 +89,41 @@ export class LmuFocusPoller {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     this.focusCarId = -1
+    this.cameraGroupId = -1
+  }
+
+  // Camera first: a car switch keeps the camera, but live a camera switch once moved the focus to another car.
+  async focus(slotId: number, groupId: number | null): Promise<void> {
+    if (groupId !== null) await put(`/rest/watch/focus/${groupId}/0/false`)
+    await put(`/rest/watch/focus/${slotId}`)
+    await this.poll()
   }
 
   private async poll(): Promise<void> {
     if (this.busy) return
     this.busy = true
     try {
-      const value = await getJson('/rest/watch/focus')
+      const [value, camera] = await Promise.all([
+        getJson('/rest/watch/focus'),
+        getJson('/rest/replay/CameraController/getCameraInfo')
+      ])
       this.focusCarId = typeof value === 'number' ? value : -1
+      this.cameraGroupId = cameraGroupId(camera)
     } finally {
       this.busy = false
     }
   }
 }
 
-// Car numbers by slot ID (= mID). Custom team liveries all carry #397 in mVehicleName,
-// only REST has the number the driver picked.
-export class LmuCarNumbers {
-  private bySlot = new Map<number, string>()
+interface StandingsEntry {
+  carNumber: string | undefined
+  teamName: string | undefined
+}
+
+// Car numbers and team names by slot ID (= mID). Custom team liveries all carry #397 in
+// mVehicleName, only REST has the number the driver picked. Shared memory has no team name.
+export class LmuStandings {
+  private bySlot = new Map<number, StandingsEntry>()
   private timer: NodeJS.Timeout | null = null
   private busy = false
 
@@ -92,8 +139,12 @@ export class LmuCarNumbers {
     this.bySlot = new Map()
   }
 
-  lookup(slotId: number): string | undefined {
-    return this.bySlot.get(slotId)
+  carNumber(slotId: number): string | undefined {
+    return this.bySlot.get(slotId)?.carNumber
+  }
+
+  teamName(slotId: number): string | undefined {
+    return this.bySlot.get(slotId)?.teamName
   }
 
   private async poll(): Promise<void> {
@@ -102,13 +153,52 @@ export class LmuCarNumbers {
     try {
       const standings = await getJson('/rest/watch/standings')
       if (!Array.isArray(standings)) return
-      const bySlot = new Map<number, string>()
-      for (const entry of standings as { slotID?: unknown; carNumber?: unknown }[]) {
-        if (typeof entry.slotID === 'number' && typeof entry.carNumber === 'string' && entry.carNumber) {
-          bySlot.set(entry.slotID, entry.carNumber)
-        }
+      const bySlot = new Map<number, StandingsEntry>()
+      for (const entry of standings as { slotID?: unknown; carNumber?: unknown; fullTeamName?: unknown }[]) {
+        if (typeof entry.slotID !== 'number') continue
+        bySlot.set(entry.slotID, {
+          carNumber: typeof entry.carNumber === 'string' && entry.carNumber ? entry.carNumber : undefined,
+          teamName: typeof entry.fullTeamName === 'string' && entry.fullTeamName ? entry.fullTeamName : undefined
+        })
       }
       this.bySlot = bySlot
+    } finally {
+      this.busy = false
+    }
+  }
+}
+
+// Replay state and wind. Shared memory has neither (mWind stays 0).
+export class LmuGameState {
+  isReplay: boolean | undefined = undefined
+  windMps: number | null = null
+  private timer: NodeJS.Timeout | null = null
+  private busy = false
+
+  start(): void {
+    if (this.timer) return
+    this.timer = setInterval(() => void this.poll(), GAME_STATE_POLL_MS)
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+    this.isReplay = undefined
+    this.windMps = null
+  }
+
+  private async poll(): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    try {
+      // Answers 503 outside a session.
+      const state = (await getJson('/rest/sessions/GetGameState')) as
+        | { isReplayActive?: unknown; closeestWeatherNode?: { WindSpeed?: unknown } }
+        | undefined
+      this.isReplay = typeof state?.isReplayActive === 'boolean' ? state.isReplayActive : undefined
+      // Spelled "closeest" by LMU. WindSpeed is m/s: the weather REST shows 3 as "10.8 kph".
+      const wind = state?.closeestWeatherNode?.WindSpeed
+      this.windMps = typeof wind === 'number' ? wind : null
     } finally {
       this.busy = false
     }

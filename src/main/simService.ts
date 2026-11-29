@@ -12,6 +12,7 @@ import type {
   TrackShape
 } from '../shared/types'
 import type { SimWorkerCommand, SimWorkerMessage } from './simWorkerMessages'
+import type { BattlePair, DirectorFrame } from '../shared/director'
 
 // The worker checks for 'stop' once per loop iteration, well below this.
 const STOP_TIMEOUT_MS = 3000
@@ -23,6 +24,7 @@ interface SimServiceEvents {
   trackmap: (data: TrackMapData) => void
   trackShape: (data: TrackShape | null) => void
   flags: (data: FlagsData) => void
+  directorFrame: (data: DirectorFrame) => void
   connected: () => void
   disconnected: () => void
   needsSetup: (value: boolean) => void
@@ -46,6 +48,8 @@ export class SimService extends EventEmitter {
   // Re-sent to every new worker, so a sim switch keeps the current overlay settings.
   private relativeWindow: SimWorkerCommand | null = null
   private standingsWindow: SimWorkerCommand | null = null
+  private directorEnabled: SimWorkerCommand = { type: 'set-director-enabled', enabled: false }
+  private battles: SimWorkerCommand = { type: 'set-battles', pair: null, focusCarIdx: null, trendLaps: 3 }
   private switching: Promise<void> = Promise.resolve()
 
   start(simulator: SimulatorId): void {
@@ -84,6 +88,9 @@ export class SimService extends EventEmitter {
         case 'flags':
           this.emit('flags', message.data)
           break
+        case 'director-frame':
+          this.emit('directorFrame', message.data)
+          break
         case 'track-shape':
           this.emit('trackShape', message.data)
           break
@@ -102,6 +109,8 @@ export class SimService extends EventEmitter {
 
     if (this.relativeWindow) worker.postMessage(this.relativeWindow)
     if (this.standingsWindow) worker.postMessage(this.standingsWindow)
+    worker.postMessage(this.directorEnabled)
+    worker.postMessage(this.battles)
   }
 
   // Asks the worker to end between two frames (see the 'stop' command) and waits for it.
@@ -152,5 +161,20 @@ export class SimService extends EventEmitter {
   setStandingsWindow(ahead: number, behind: number, topCount: number): void {
     this.standingsWindow = { type: 'set-standings-window', ahead, behind, topCount }
     this.worker?.postMessage(this.standingsWindow)
+  }
+
+  setBattles(pair: BattlePair | null, focusCarIdx: number | null, trendLaps: number): void {
+    this.battles = { type: 'set-battles', pair, focusCarIdx, trendLaps }
+    this.worker?.postMessage(this.battles)
+  }
+
+  focusCamera(carIdx: number, groupId: number | null): void {
+    const command: SimWorkerCommand = { type: 'focus-camera', carIdx, groupId }
+    this.worker?.postMessage(command)
+  }
+
+  setDirectorEnabled(enabled: boolean): void {
+    this.directorEnabled = { type: 'set-director-enabled', enabled }
+    this.worker?.postMessage(this.directorEnabled)
   }
 }

@@ -33,10 +33,15 @@ function fitOntoDisplays(bounds: OverlayBounds): OverlayBounds {
   }
 }
 
+type RendererEntry = 'control' | 'overlay' | 'director'
+
 export class WindowManager {
   controlWindow: BrowserWindow | null = null
+  directorWindow: BrowserWindow | null = null
   private overlayWindows = new Map<OverlayId, BrowserWindow>()
   private editMode = false
+  // Set by the TV director. New overlay windows start hidden too.
+  private overlaysHidden = false
 
   // --- Control Center -----------------------------------------------
 
@@ -83,6 +88,60 @@ export class WindowManager {
     return win
   }
 
+  // --- TV director --------------------------------------------------
+
+  // Focuses the open window instead of opening a second one.
+  openDirectorWindow(
+    bounds: OverlayBounds | null,
+    onBoundsChanged: (bounds: OverlayBounds) => void,
+    onClosed: () => void
+  ): void {
+    const existing = this.directorWindow
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore()
+      existing.focus()
+      return
+    }
+
+    const MIN_WIDTH = 720
+    const MIN_HEIGHT = 560
+    const win = new BrowserWindow({
+      ...(bounds ? fitOntoDisplays(bounds) : { width: 1440, height: 900 }),
+      minWidth: MIN_WIDTH,
+      minHeight: MIN_HEIGHT,
+      title: 'YAiRO - TV Director',
+      autoHideMenuBar: true,
+      icon,
+      webPreferences: {
+        preload: PRELOAD_PATH,
+        sandbox: true
+      }
+    })
+
+    this.loadRenderer(win, 'director')
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+    const reportBounds = () => onBoundsChanged(win.getBounds())
+    win.on('moved', reportBounds)
+    win.on('resized', reportBounds)
+    win.on('closed', () => {
+      this.directorWindow = null
+      onClosed()
+    })
+
+    this.directorWindow = win
+  }
+
+  // Hides or shows all open overlay windows. Closed (disabled) overlays stay closed.
+  setOverlaysHidden(hidden: boolean): void {
+    this.overlaysHidden = hidden
+    for (const win of this.overlayWindows.values()) {
+      if (win.isDestroyed()) continue
+      if (hidden) win.hide()
+      else win.showInactive()
+    }
+  }
+
   // --- Overlays -------------------------------------------------------
 
   createOverlayWindow(
@@ -95,6 +154,7 @@ export class WindowManager {
     const bounds = fitOntoDisplays(config.bounds)
     const win = new BrowserWindow({
       ...bounds,
+      show: !this.overlaysHidden,
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
@@ -222,11 +282,11 @@ export class WindowManager {
 
   // --- shared loading logic for the two renderer bundles --------------
 
-  private loadRenderer(win: BrowserWindow, entry: 'control' | 'overlay', params?: Record<string, string>) {
+  private loadRenderer(win: BrowserWindow, entry: RendererEntry, params?: Record<string, string>) {
     win.loadURL(this.rendererUrl(entry, params))
   }
 
-  private rendererUrl(entry: 'control' | 'overlay', params?: Record<string, string>): string {
+  private rendererUrl(entry: RendererEntry, params?: Record<string, string>): string {
     const query = params ? '?' + new URLSearchParams(params).toString() : ''
 
     if (is.dev && process.env['ELECTRON_RENDERER_URL']) {

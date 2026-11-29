@@ -4,6 +4,7 @@ import {
   DEFAULT_SIMULATOR,
   IPC,
   overlaySettingsChannel,
+  wsUrl,
   type AnyOverlaySettings,
   type AppConfig,
   type ColorCorrectionMode,
@@ -166,7 +167,7 @@ function subscribeViaWebSocket(
   setEditMode(false)
 
   const settingsChannel = overlaySettingsChannel(overlayId)
-  const socket = new WebSocket(`ws://${window.location.host}`)
+  const socket = new WebSocket(wsUrl(window.location.host, 'overlay'))
 
   socket.addEventListener('message', (event) => {
     const {channel, payload} = JSON.parse(event.data as string) as { channel: string; payload: unknown }

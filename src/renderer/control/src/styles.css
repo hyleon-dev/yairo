@@ -705,9 +705,21 @@ button.options-control {
 .dropdown-value {
   flex: 1;
   min-width: 0;
+  display: grid;
+  /* Widest label without an outer width, may shrink below it with one. */
+  grid-template-columns: minmax(0, max-content);
+}
+
+.dropdown-value-label {
+  grid-area: 1 / 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  visibility: hidden;
+}
+
+.dropdown-value-label.selected {
+  visibility: visible;
 }
 
 .dropdown-chevron {

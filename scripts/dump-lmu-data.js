@@ -6,69 +6,14 @@
 // Usage: npm run dump:lmu
 const fs = require('node:fs')
 const path = require('node:path')
-const koffi = require('koffi')
 const { LMU_SIZES, LMU_OFFSETS: O, LMU_EVENT } = require('../src/main/sim/lmu/lmuOffsets.ts')
+const { openLmuSharedMemory, str, vec3, REST_BASE } = require('./lmu-shm.js')
 
 const SAMPLE_MS = 5000
 const outPath = path.join(__dirname, '..', 'dump_lmu.json')
 const restOutDir = path.join(__dirname, '..', 'resources', 'lmu-trackmap-assets')
-const REST_BASE = 'http://127.0.0.1:6397'
 
-const FILE_MAP_READ = 0x0004
-const FILE_MAP_WRITE = 0x0002
-const SYNCHRONIZE = 0x00100000
-const EVENT_MODIFY_STATE = 0x0002
-const WAIT_OBJECT_0 = 0
-
-const k32 = koffi.load('kernel32.dll')
-const OpenFileMappingA = k32.func('void* __stdcall OpenFileMappingA(uint32 access, bool inherit, str name)')
-const MapViewOfFile = k32.func('void* __stdcall MapViewOfFile(void* h, uint32 access, uint32 hi, uint32 lo, size_t n)')
-const OpenEventA = k32.func('void* __stdcall OpenEventA(uint32 access, bool inherit, str name)')
-const WaitForSingleObject = k32.func('uint32 __stdcall WaitForSingleObject(void* h, uint32 ms)')
-const SetEvent = k32.func('bool __stdcall SetEvent(void* h)')
-const GetLastError = k32.func('uint32 __stdcall GetLastError()')
-
-function mapView(name, size, access) {
-  const h = OpenFileMappingA(access, false, name)
-  if (!h) throw new Error(`OpenFileMapping(${name}) failed, error ${GetLastError()}`)
-  const ptr = MapViewOfFile(h, access, 0, 0, size)
-  if (!ptr) throw new Error(`MapViewOfFile(${name}) failed, error ${GetLastError()}`)
-  return koffi.view(ptr, size)
-}
-
-const data = new Uint8Array(mapView('LMU_Data', LMU_SIZES.objectOut, FILE_MAP_READ))
-// LockData { LONG waiters; LONG busy; }, same protocol as SharedMemoryLock in the header.
-const lock = new Int32Array(mapView('LMU_SharedMemoryLockData', 8, FILE_MAP_READ | FILE_MAP_WRITE))
-const lockEvent = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE, false, 'LMU_SharedMemoryLockEvent')
-const holdEvent = OpenEventA(SYNCHRONIZE, false, 'LMU_Data_HoldEvent')
-const dataEvent = OpenEventA(SYNCHRONIZE, false, 'LMU_Data_DataEvent')
-
-function snapshot() {
-  let locked = false
-  for (let i = 0; i < 4000 && !locked; i++) locked = Atomics.compareExchange(lock, 1, 0, 1) === 0
-  if (!locked) return null
-  try {
-    return Buffer.from(data) // copy
-  } finally {
-    Atomics.store(lock, 1, 0)
-    if (Atomics.load(lock, 0) > 0 && lockEvent) SetEvent(lockEvent)
-  }
-}
-
-function waitForFrame(ms) {
-  if (!holdEvent || !dataEvent) return false
-  return WaitForSingleObject(holdEvent, ms) === WAIT_OBJECT_0 && WaitForSingleObject(dataEvent, ms) === WAIT_OBJECT_0
-}
-
-function str(buf, off, len) {
-  const bytes = buf.subarray(off, off + len)
-  const end = bytes.indexOf(0)
-  const raw = bytes.subarray(0, end === -1 ? len : end)
-  const nonAscii = raw.some((b) => b > 0x7f)
-  return nonAscii ? { utf8: raw.toString('utf8'), latin1: raw.toString('latin1') } : raw.toString('ascii')
-}
-
-const vec3 = (buf, off) => ({ x: buf.readDoubleLE(off), y: buf.readDoubleLE(off + 8), z: buf.readDoubleLE(off + 16) })
+const { snapshot, waitForFrame, events } = openLmuSharedMemory()
 
 function parseScoringInfo(buf) {
   const b = O.root.scoring + O.scoring.scoringInfo
@@ -220,7 +165,7 @@ function parseAll(buf) {
 }
 
 async function main() {
-  console.log(`events: hold=${!!holdEvent} data=${!!dataEvent} lock=${!!lockEvent}`)
+  console.log(`events: hold=${events.hold} data=${events.data} lock=${events.lock}`)
   const first = snapshot()
   if (!first) throw new Error('could not acquire shared memory lock')
   const dump = parseAll(first)

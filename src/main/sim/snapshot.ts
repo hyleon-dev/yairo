@@ -13,12 +13,18 @@ export interface SimSession {
   sessionTimeSec: number
   timeRemainSec: number | null
   lapsRemain: number | null
+  // null = no lap limit. Undefined if the sim does not provide it.
+  lapsTotal?: number | null
+  state?: SimSessionState
   airTemp: number
   airTempUnit: string
   trackTemp: number
   trackTempUnit: string
   grip: string
   flags: number // FLAG_BITS bitmask
+  // Undefined if the sim does not provide it.
+  trackInfo?: SimTrackInfo
+  weather?: SimWeather
   // Own car/team, regardless of camera focus. -1 = not available.
   currentDriverIncidentCount: number
   teamIncidentCount: number
@@ -26,6 +32,8 @@ export interface SimSession {
   // Overall P1, -1 if unknown.
   leaderCarIdx: number
 }
+
+export type SimSessionState = 'get-in-car' | 'warmup' | 'parade' | 'racing' | 'checkered' | 'cooldown'
 
 // Official session classification. Stays for a driver even after they left the server.
 export interface SimOfficialResult {
@@ -61,6 +69,10 @@ export interface SimCar {
   lap: number
   lapsCompleted: number
   lapDistPct: number
+  // Between the pit lane cones. Undefined if the sim has no such value.
+  onPitRoad?: boolean
+  // Index into the car's tire compounds, -1 = unknown.
+  tireCompound?: number
   gapToLeaderSec: number
   bestLapTime: number // s, <= 0 if none
   lastLapTime: number // s, <= 0 if none
@@ -123,17 +135,56 @@ export interface SimPlayerCar {
   trackLimits?: TrackLimits
 }
 
+export interface SimTrackInfo {
+  configName: string
+  city: string
+  country: string
+  turns: number | null
+}
+
+export type SimSkies = 'clear' | 'partly-cloudy' | 'mostly-cloudy' | 'overcast'
+
+export interface SimWeather {
+  skies: SimSkies | null
+  // At the start/finish line, 0..1.
+  rain: number
+  windKph: number
+  // irsdk_TrackWetness: 0 = unknown, 1 = dry ... 7 = extremely wet.
+  trackWetness: number
+  declaredWet: boolean
+}
+
 export interface SimSnapshot {
   sim: SimulatorId
   session: SimSession
   ownCarIdx: number // -1 if none
   // Own car while driving, else the car the camera follows.
   focusCarIdx: number
+  // Undefined if the sim has no camera data.
+  camera?: SimCamera
   isDriving: boolean
+  // A replay plays instead of the live session. Undefined if the sim does not provide it.
+  isReplay?: boolean
+  // Car of the person speaking on the radio, only what the user can hear. -1 = nobody.
+  // Undefined if the sim does not provide it.
+  radioCarIdx?: number
   player: SimPlayerCar | null // null while not driving
   cars: SimCar[]
   // Same object until the layout changes. Undefined if the sim has no track outline.
   trackShape?: TrackShape | null
+}
+
+export interface SimCameraGroup {
+  id: number
+  name: string
+}
+
+export interface SimCamera {
+  // Car the camera shows, also while driving. -1 = unknown.
+  carIdx: number
+  groupId: number
+  // Only groups that follow a car.
+  groups: SimCameraGroup[]
 }
 
 export interface SimSource {
@@ -147,4 +198,6 @@ export interface SimSource {
   read(): SimSnapshot | null
   // Releases native handles. Called between frames, never during a blocking wait.
   close(): void
+  // Points the sim camera at a car. groupId null = keep the current camera group.
+  focusCamera?(carIdx: number, groupId: number | null): void
 }

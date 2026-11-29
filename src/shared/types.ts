@@ -661,6 +661,11 @@ export const OVERLAY_SETTING_RANGES = {
 
 export const PRESET_NAME_MAX_LENGTH = 64
 
+// Overlay presets are per simulator, TV director presets have their own scope.
+export const DIRECTOR_PRESET_SCOPE = 'tv-director'
+export type PresetScope = SimulatorId | typeof DIRECTOR_PRESET_SCOPE
+export const PRESET_SCOPES: readonly PresetScope[] = [...SIMULATOR_IDS, DIRECTOR_PRESET_SCOPE]
+
 export interface PresetInfo {
   // Preset id from the file. For an invalid file it is "invalid:<file name>".
   id: string
@@ -675,19 +680,27 @@ export type PresetNotice =
   | { kind: 'default-created' }
 
 export interface PresetState {
-  scope: SimulatorId
+  scope: PresetScope
   presets: PresetInfo[]
   activeId: string
   notices: PresetNotice[]
 }
 
-export type PresetImportError = 'read' | 'too-large' | 'not-json' | 'wrong-format' | 'too-new' | 'unknown-scope'
+// 'wrong-kind' = a valid preset of the other kind, e.g. a TV director preset in the Control Center.
+export type PresetImportError =
+  | 'read'
+  | 'too-large'
+  | 'not-json'
+  | 'wrong-format'
+  | 'too-new'
+  | 'unknown-scope'
+  | 'wrong-kind'
 
 export type PresetImportResult =
   | { status: 'canceled' }
   | { status: 'error'; reason: PresetImportError }
   | { status: 'conflict'; name: string; existingName: string }
-  | { status: 'imported'; name: string; scope: SimulatorId; corrected: number; activated: boolean }
+  | { status: 'imported'; name: string; scope: PresetScope; corrected: number; activated: boolean }
 
 export type PresetImportChoice = 'overwrite' | 'copy' | 'cancel'
 
@@ -702,7 +715,41 @@ export function overlaySettingsChannel(id: OverlayId): string {
 
 export const OVERLAY_SERVER_PORT = 4380
 
+// WebSocket clients name the channels they need (ws://host/?scope=...). Without it a client gets all.
+// Keeps the heavy overlay data (60 Hz) away from the director graphics in OBS and the other way round.
+export type WsScope = 'overlay' | 'director'
+export const WS_SCOPE_PARAM = 'scope'
+export const DIRECTOR_CHANNEL_PREFIX = 'director:'
+
+export function wsUrl(host: string, scope: WsScope): string {
+  return `ws://${host}/?${WS_SCOPE_PARAM}=${scope}`
+}
+
 // --- IPC channel names (as constants, to avoid main/renderer typos) -------
+
+// Same channel set for overlay presets and TV director presets.
+export function presetChannels(prefix: string) {
+  return {
+    GET: `${prefix}:get`,
+    REFRESH: `${prefix}:refresh`,
+    UPDATED: `${prefix}:updated`,
+    ACTIVATE: `${prefix}:activate`,
+    CREATE: `${prefix}:create`,
+    DUPLICATE: `${prefix}:duplicate`,
+    RENAME: `${prefix}:rename`,
+    DELETE: `${prefix}:delete`,
+    IMPORT: `${prefix}:import`,
+    IMPORT_RESOLVE: `${prefix}:import-resolve`,
+    EXPORT: `${prefix}:export`,
+    OPEN_FOLDER: `${prefix}:open-folder`,
+    NOTICES_DISMISS: `${prefix}:notices-dismiss`
+  } as const
+}
+
+export type PresetChannels = ReturnType<typeof presetChannels>
+
+export const OVERLAY_PRESET_CHANNELS = presetChannels('presets')
+export const DIRECTOR_PRESET_CHANNELS = presetChannels('director-presets')
 
 export const IPC = {
   // Main -> renderer (broadcast)
@@ -741,17 +788,30 @@ export const IPC = {
   OVERLAY_SCREENSHOT: 'overlay:screenshot',
   OVERLAY_SCREENSHOTS_ENABLED_GET: 'overlay:screenshots-enabled-get',
   OVERLAYS_CENTER: 'overlays:center',
-  PRESETS_GET: 'presets:get',
-  PRESETS_REFRESH: 'presets:refresh',
-  PRESETS_UPDATED: 'presets:updated',
-  PRESET_ACTIVATE: 'preset:activate',
-  PRESET_CREATE: 'preset:create',
-  PRESET_DUPLICATE: 'preset:duplicate',
-  PRESET_RENAME: 'preset:rename',
-  PRESET_DELETE: 'preset:delete',
-  PRESET_IMPORT: 'preset:import',
-  PRESET_IMPORT_RESOLVE: 'preset:import-resolve',
-  PRESET_EXPORT: 'preset:export',
-  PRESETS_OPEN_FOLDER: 'presets:open-folder',
-  PRESET_NOTICES_DISMISS: 'preset:notices-dismiss'
+  DIRECTOR_STATE: 'director:state',
+  DIRECTOR_FRAME: 'director:frame',
+  // Track outline for the broadcast trackmap (LMU). Only sent when the layout changes.
+  DIRECTOR_TRACK_SHAPE: 'director:track-shape',
+  DIRECTOR_FOCUS_CAMERA: 'director:focus-camera',
+  DIRECTOR_BATTLE_SET: 'director:battle-set',
+  DIRECTOR_BATTLE_TREND_SET: 'director:battle-trend-set',
+  DIRECTOR_GAPS_TREND_SET: 'director:gaps-trend-set',
+  DIRECTOR_FOCUS_CAR_SET: 'director:focus-car-set',
+  DIRECTOR_TOWER_CLASS_SET: 'director:tower-class-set',
+  DIRECTOR_LOWER_THIRD_SET: 'director:lower-third-set',
+  DIRECTOR_FAVORITE_SET: 'director:favorite-set',
+  DIRECTOR_EVENTS: 'director:events',
+  DIRECTOR_EVENTS_GET: 'director:events-get',
+  DIRECTOR_EVENT_SHOW: 'director:event-show',
+  DIRECTOR_EVENTS_CLEAR: 'director:events-clear',
+  DIRECTOR_SETTINGS: 'director:settings',
+  DIRECTOR_CLASSES: 'director:classes',
+  DIRECTOR_CLASSES_GET: 'director:classes-get',
+  DIRECTOR_CLASSES_SET: 'director:classes-set',
+  DIRECTOR_SETTINGS_GET: 'director:settings-get',
+  DIRECTOR_SETTINGS_SET: 'director:settings-set',
+  DIRECTOR_STATE_GET: 'director:state-get',
+  DIRECTOR_START: 'director:start',
+  DIRECTOR_GRAPHIC_SET: 'director:graphic-set',
+  DIRECTOR_OVERLAYS_HIDDEN_SET: 'director:overlays-hidden-set'
 } as const

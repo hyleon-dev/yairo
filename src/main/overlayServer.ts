@@ -3,9 +3,18 @@ import { readFile } from 'fs/promises'
 import { extname, resolve, sep } from 'path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { is } from './utils'
-import { OVERLAY_SERVER_PORT } from '../shared/types'
+import { DIRECTOR_CHANNEL_PREFIX, OVERLAY_SERVER_PORT, WS_SCOPE_PARAM } from '../shared/types'
 
 const PORT = OVERLAY_SERVER_PORT
+
+export type ApiHandler = (method: string, url: URL) => { status: number; body: unknown } | null
+
+// Browsers send an Origin header, tools like Companion or curl do not.
+// Blocks other web pages from calling the API through the user's browser.
+function isForeignOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin
+  return origin !== undefined && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -14,12 +23,29 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
-  '.woff2': 'font/woff2'
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff'
 }
 
 // Static files live in the built renderer bundle, relative to this file
 // after the build (out/main/overlayServer.js -> out/renderer).
 const RENDERER_DIST_DIR = resolve(__dirname, '../renderer')
+
+// 'all' for clients without a scope. 'none' for the Vite HMR client, which in dev mode
+// also connects here (the page comes through our proxy) but needs none of our data.
+type ClientScope = 'all' | 'overlay' | 'director' | 'none'
+
+function clientScope(req: IncomingMessage): ClientScope {
+  if (req.headers['sec-websocket-protocol']?.includes('vite-hmr')) return 'none'
+  const scope = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get(WS_SCOPE_PARAM)
+  return scope === 'overlay' || scope === 'director' ? scope : 'all'
+}
+
+function wantsChannel(scope: ClientScope, channel: string): boolean {
+  if (scope === 'all') return true
+  if (scope === 'none') return false
+  return channel.startsWith(DIRECTOR_CHANNEL_PREFIX) === (scope === 'director')
+}
 
 // Makes every overlay reachable at http://127.0.0.1:<PORT>/overlays/<id>,
 // e.g. as an OBS browser source or for debugging in a normal browser.
@@ -31,16 +57,22 @@ export class OverlayServer {
     void this.handleRequest(req, res)
   })
   private wss = new WebSocketServer({ server: this.server })
-  private clients = new Set<WebSocket>()
+  private clients = new Map<WebSocket, ClientScope>()
   private snapshot = new Map<string, unknown>()
+  private apiHandler: ApiHandler | null = null
+
+  setApiHandler(handler: ApiHandler): void {
+    this.apiHandler = handler
+  }
 
   start(): void {
-    this.wss.on('connection', (socket) => {
-      this.clients.add(socket)
+    this.wss.on('connection', (socket, req) => {
+      const scope = clientScope(req)
+      this.clients.set(socket, scope)
       // Send last known state immediately, so late-connecting clients
       // don't have to wait for next telemetry tick.
       for (const [channel, payload] of this.snapshot) {
-        socket.send(JSON.stringify({ channel, payload }))
+        if (wantsChannel(scope, channel)) socket.send(JSON.stringify({ channel, payload }))
       }
       socket.on('close', () => this.clients.delete(socket))
     })
@@ -51,21 +83,32 @@ export class OverlayServer {
   }
 
   stop(): void {
-    for (const client of this.clients) client.close()
+    for (const client of this.clients.keys()) client.close()
     this.wss.close()
     this.server.close()
   }
 
   broadcast(channel: string, payload: unknown): void {
     this.snapshot.set(channel, payload)
-    const message = JSON.stringify({ channel, payload })
-    for (const client of this.clients) {
-      if (client.readyState === client.OPEN) client.send(message)
+    let message: string | null = null
+    for (const [client, scope] of this.clients) {
+      if (client.readyState !== client.OPEN || !wantsChannel(scope, channel)) continue
+      message ??= JSON.stringify({ channel, payload })
+      client.send(message)
     }
   }
 
   private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`)
+
+    if (url.pathname.startsWith('/api/')) {
+      const result = isForeignOrigin(req)
+        ? { status: 403, body: { ok: false, error: 'foreign origin' } }
+        : (this.apiHandler?.(req.method ?? 'GET', url) ?? { status: 404, body: { ok: false, error: 'not found' } })
+      res.writeHead(result.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(result.body))
+      return
+    }
 
     // Short memorable URL for OBS/debugging: /overlays/<id> -> redirects to
     // the actual overlay page with ?overlay=<id> (the same page the Electron
@@ -73,6 +116,22 @@ export class OverlayServer {
     const overlayMatch = url.pathname.match(/^\/overlays\/([\w-]+)\/?$/)
     if (overlayMatch) {
       res.writeHead(302, { Location: `/overlay/index.html?overlay=${overlayMatch[1]}` })
+      res.end()
+      return
+    }
+
+    // TV director scenes: /director/scene/<scene> -> broadcast page with all graphics.
+    const sceneMatch = url.pathname.match(/^\/director\/scene\/([\w-]+)\/?$/)
+    if (sceneMatch) {
+      res.writeHead(302, { Location: `/broadcast/index.html?${new URLSearchParams({ scene: sceneMatch[1] })}` })
+      res.end()
+      return
+    }
+
+    // TV director graphics: /director/<graphic> -> broadcast page.
+    const graphicMatch = url.pathname.match(/^\/director\/([\w-]+)\/?$/)
+    if (graphicMatch) {
+      res.writeHead(302, { Location: `/broadcast/index.html?${new URLSearchParams({ graphic: graphicMatch[1] })}` })
       res.end()
       return
     }

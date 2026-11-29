@@ -8,6 +8,7 @@ import {
   SIMULATOR_IDS,
   type AppConfig,
   type ColorCorrectionMode,
+  type OverlayBounds,
   type OverlayConfig,
   type SimulatorId
 } from '../shared/types'
@@ -28,6 +29,8 @@ interface StoredConfig extends GlobalConfig {
   targetLapTimeSecBySim: Record<SimulatorId, number>
   activePresetBySim: Partial<Record<SimulatorId, string>>
   seenNewsIds: string[]
+  directorWindowBounds: OverlayBounds | null
+  activeDirectorPresetId: string | null
 }
 
 function perSim<T>(value: (sim: SimulatorId) => T): Record<SimulatorId, T> {
@@ -43,7 +46,9 @@ const DEFAULT_STORED: StoredConfig = {
   overlaysBySim: perSim(() => DEFAULT_OVERLAYS),
   targetLapTimeSecBySim: perSim(() => 0),
   activePresetBySim: {},
-  seenNewsIds: []
+  seenNewsIds: [],
+  directorWindowBounds: null,
+  activeDirectorPresetId: null
 }
 
 export class ConfigStore {
@@ -63,6 +68,8 @@ export class ConfigStore {
       targetLapTimeSecBySim: _targetLapTimeSecBySim,
       activePresetBySim: _activePresetBySim,
       seenNewsIds: _seenNewsIds,
+      directorWindowBounds: _directorWindowBounds,
+      activeDirectorPresetId: _activeDirectorPresetId,
       ...global
     } = this.stored
     return global
@@ -79,6 +86,23 @@ export class ConfigStore {
   setActivePresetId(sim: SimulatorId, id: string): void {
     if (this.stored.activePresetBySim[sim] === id) return
     this.update({ activePresetBySim: { ...this.stored.activePresetBySim, [sim]: id } })
+  }
+
+  getDirectorWindowBounds(): OverlayBounds | null {
+    return this.stored.directorWindowBounds
+  }
+
+  setDirectorWindowBounds(directorWindowBounds: OverlayBounds): void {
+    this.update({ directorWindowBounds })
+  }
+
+  getActiveDirectorPresetId(): string | undefined {
+    return this.stored.activeDirectorPresetId ?? undefined
+  }
+
+  setActiveDirectorPresetId(id: string): void {
+    if (this.stored.activeDirectorPresetId === id) return
+    this.update({ activeDirectorPresetId: id })
   }
 
   setEditMode(editMode: boolean): void {
@@ -135,7 +159,10 @@ export class ConfigStore {
           ),
           activePresetBySim:
             saved.activePresetBySim && typeof saved.activePresetBySim === 'object' ? saved.activePresetBySim : {},
-          seenNewsIds: Array.isArray(saved.seenNewsIds) ? saved.seenNewsIds : DEFAULT_STORED.seenNewsIds
+          seenNewsIds: Array.isArray(saved.seenNewsIds) ? saved.seenNewsIds : DEFAULT_STORED.seenNewsIds,
+          directorWindowBounds: saved.directorWindowBounds ?? null,
+          activeDirectorPresetId:
+            typeof saved.activeDirectorPresetId === 'string' ? saved.activeDirectorPresetId : null
         }
       }
     } catch (err) {

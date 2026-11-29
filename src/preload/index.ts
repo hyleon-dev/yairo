@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC, overlaySettingsChannel } from '../shared/types'
+import { DIRECTOR_PRESET_CHANNELS, IPC, OVERLAY_PRESET_CHANNELS, overlaySettingsChannel } from '../shared/types'
 import type {
   AnyOverlaySettings,
   AppConfig,
@@ -11,6 +11,7 @@ import type {
   OverlayBounds,
   OverlayId,
   OverlayScreenshotResult,
+  PresetChannels,
   PresetExportResult,
   PresetImportChoice,
   PresetImportResult,
@@ -23,8 +24,137 @@ import type {
   TrackShape,
   UpdateStatus
 } from '../shared/types'
+import type {
+  BattlePair,
+  BroadcastGraphicId,
+  DirectorClassConfig,
+  DirectorEvent,
+  DirectorFrame,
+  DirectorSettings,
+  DirectorState
+} from '../shared/director'
+
+function presetApi(channels: PresetChannels) {
+  return {
+    get: (): Promise<PresetState> => ipcRenderer.invoke(channels.GET),
+    // Picks up preset files changed in the explorer.
+    refresh: (): Promise<PresetState> => ipcRenderer.invoke(channels.REFRESH),
+    activate: (id: string): Promise<PresetState> => ipcRenderer.invoke(channels.ACTIVATE, id),
+    create: (name: string): Promise<PresetState> => ipcRenderer.invoke(channels.CREATE, name),
+    duplicate: (id: string, name: string): Promise<PresetState> => ipcRenderer.invoke(channels.DUPLICATE, id, name),
+    rename: (id: string, name: string): Promise<PresetState> => ipcRenderer.invoke(channels.RENAME, id, name),
+    remove: (id: string): Promise<PresetState> => ipcRenderer.invoke(channels.DELETE, id),
+    import: (): Promise<PresetImportResult> => ipcRenderer.invoke(channels.IMPORT),
+    resolveImport: (choice: PresetImportChoice): Promise<PresetImportResult> =>
+      ipcRenderer.invoke(channels.IMPORT_RESOLVE, choice),
+    export: (id: string): Promise<PresetExportResult> => ipcRenderer.invoke(channels.EXPORT, id),
+    openFolder: (): Promise<void> => ipcRenderer.invoke(channels.OPEN_FOLDER),
+    dismissNotices: (): Promise<PresetState> => ipcRenderer.invoke(channels.NOTICES_DISMISS),
+    onState: (cb: (state: PresetState) => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, state: PresetState) => cb(state)
+      ipcRenderer.on(channels.UPDATED, listener)
+      return () => ipcRenderer.removeListener(channels.UPDATED, listener)
+    }
+  }
+}
+
+export type PresetApi = ReturnType<typeof presetApi>
+
+const director = {
+  presets: presetApi(DIRECTOR_PRESET_CHANNELS),
+
+  getState: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_STATE_GET),
+
+  // Opens the director window or focuses it.
+  start: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_START),
+
+  setGraphicOnAir: (id: BroadcastGraphicId, onAir: boolean): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_GRAPHIC_SET, id, onAir),
+
+  // null or the same car twice clears the pair.
+  setBattle: (pair: BattlePair | null): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_BATTLE_SET, pair),
+
+  setBattleTrendVisible: (visible: boolean): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_BATTLE_TREND_SET, visible),
+
+  setGapsTrendVisible: (visible: boolean): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_GAPS_TREND_SET, visible),
+
+  // Driver for the "driver gaps" graphic. null clears it.
+  setFocusCar: (carIdx: number | null): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_FOCUS_CAR_SET, carIdx),
+
+  // Driver of the lower third graphic. null clears it.
+  setLowerThirdCar: (carIdx: number | null): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_LOWER_THIRD_SET, carIdx),
+
+  // null clears the favorite.
+  setFavoriteCar: (carIdx: number | null): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_FAVORITE_SET, carIdx),
+
+  // Main class of the timing tower. null = strongest class.
+  setTowerClass: (classId: number | null): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_TOWER_CLASS_SET, classId),
+
+  getEvents: (): Promise<DirectorEvent[]> => ipcRenderer.invoke(IPC.DIRECTOR_EVENTS_GET),
+
+  // Queues a logged event for the banner graphic.
+  showEvent: (id: number): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_EVENT_SHOW, id),
+
+  clearEvents: (): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_EVENTS_CLEAR),
+
+  // Newest first.
+  onEvents: (cb: (log: DirectorEvent[]) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, log: DirectorEvent[]) => cb(log)
+    ipcRenderer.on(IPC.DIRECTOR_EVENTS, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_EVENTS, listener)
+  },
+
+  getSettings: (): Promise<DirectorSettings> => ipcRenderer.invoke(IPC.DIRECTOR_SETTINGS_GET),
+
+  setSettings: <G extends keyof DirectorSettings>(group: G, patch: Partial<DirectorSettings[G]>): Promise<DirectorSettings> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_SETTINGS_SET, group, patch),
+
+  onSettings: (cb: (settings: DirectorSettings) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, settings: DirectorSettings) => cb(settings)
+    ipcRenderer.on(IPC.DIRECTOR_SETTINGS, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_SETTINGS, listener)
+  },
+
+  getClasses: (): Promise<DirectorClassConfig> => ipcRenderer.invoke(IPC.DIRECTOR_CLASSES_GET),
+
+  setClasses: (config: DirectorClassConfig): Promise<DirectorClassConfig> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_CLASSES_SET, config),
+
+  // Only on preset switch. setClasses() returns the saved config itself.
+  onClasses: (cb: (config: DirectorClassConfig) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, config: DirectorClassConfig) => cb(config)
+    ipcRenderer.on(IPC.DIRECTOR_CLASSES, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_CLASSES, listener)
+  },
+
+  // groupId null = keep the current camera group.
+  focusCamera: (carIdx: number, groupId: number | null = null): Promise<void> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_FOCUS_CAMERA, carIdx, groupId),
+
+  setOverlaysHidden: (hidden: boolean): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_OVERLAYS_HIDDEN_SET, hidden),
+
+  onState: (cb: (state: DirectorState) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, state: DirectorState) => cb(state)
+    ipcRenderer.on(IPC.DIRECTOR_STATE, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_STATE, listener)
+  },
+
+  onFrame: (cb: (frame: DirectorFrame | null) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, frame: DirectorFrame | null) => cb(frame)
+    ipcRenderer.on(IPC.DIRECTOR_FRAME, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_FRAME, listener)
+  }
+}
 
 const api = {
+  director,
+
   // --- one-off queries ---
   getConfig: (): Promise<AppConfig> => ipcRenderer.invoke(IPC.CONFIG_GET),
 
@@ -81,38 +211,8 @@ const api = {
 
   centerAllOverlays: (): Promise<AppConfig> => ipcRenderer.invoke(IPC.OVERLAYS_CENTER),
 
-  // --- presets of the active simulator ---
-  getPresets: (): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESETS_GET),
-
-  refreshPresets: (): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESETS_REFRESH),
-
-  activatePreset: (id: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_ACTIVATE, id),
-
-  createPreset: (name: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_CREATE, name),
-
-  duplicatePreset: (id: string, name: string): Promise<PresetState> =>
-    ipcRenderer.invoke(IPC.PRESET_DUPLICATE, id, name),
-
-  renamePreset: (id: string, name: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_RENAME, id, name),
-
-  deletePreset: (id: string): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_DELETE, id),
-
-  importPreset: (): Promise<PresetImportResult> => ipcRenderer.invoke(IPC.PRESET_IMPORT),
-
-  resolvePresetImport: (choice: PresetImportChoice): Promise<PresetImportResult> =>
-    ipcRenderer.invoke(IPC.PRESET_IMPORT_RESOLVE, choice),
-
-  exportPreset: (id: string): Promise<PresetExportResult> => ipcRenderer.invoke(IPC.PRESET_EXPORT, id),
-
-  openPresetFolder: (): Promise<void> => ipcRenderer.invoke(IPC.PRESETS_OPEN_FOLDER),
-
-  dismissPresetNotices: (): Promise<PresetState> => ipcRenderer.invoke(IPC.PRESET_NOTICES_DISMISS),
-
-  onPresets: (cb: (state: PresetState) => void) => {
-    const listener = (_e: Electron.IpcRendererEvent, state: PresetState) => cb(state)
-    ipcRenderer.on(IPC.PRESETS_UPDATED, listener)
-    return () => ipcRenderer.removeListener(IPC.PRESETS_UPDATED, listener)
-  },
+  // Presets of the active simulator.
+  presets: presetApi(OVERLAY_PRESET_CHANNELS),
 
   onOverlaySettings: (id: OverlayId, cb: (settings: AnyOverlaySettings) => void) => {
     const channel = overlaySettingsChannel(id)

@@ -26,7 +26,10 @@ export default defineConfig({
       rollupOptions: {
         input: {
           control: resolve(__dirname, 'src/renderer/control/index.html'),
-          overlay: resolve(__dirname, 'src/renderer/overlay/index.html')
+          overlay: resolve(__dirname, 'src/renderer/overlay/index.html'),
+          director: resolve(__dirname, 'src/renderer/director/index.html'),
+          // OBS browser sources of the TV director, only served via overlayServer.ts
+          broadcast: resolve(__dirname, 'src/renderer/broadcast/index.html')
         }
       }
     }

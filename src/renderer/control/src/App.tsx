@@ -62,6 +62,7 @@ export default function App() {
   const [presets, setPresets] = useState<PresetState | null>(null)
   const [centerConfirmOpen, setCenterConfirmOpen] = useState(false)
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [directorActive, setDirectorActive] = useState(false)
 
   useEffect(() => {
     window.overlayApi.getConfig().then(setConfig)
@@ -81,11 +82,13 @@ export default function App() {
     const unsubConn = window.overlayApi.onConnectionStatus(setConnection)
     const unsubUpdate = window.overlayApi.onUpdateStatus(setUpdateStatus)
     const unsubNews = window.overlayApi.onNews(setNews)
+    window.overlayApi.director.getState().then((state) => setDirectorActive(state.active))
+    const unsubDirector = window.overlayApi.director.onState((state) => setDirectorActive(state.active))
 
-    window.overlayApi.getPresets().then(setPresets)
-    const unsubPresets = window.overlayApi.onPresets(setPresets)
+    window.overlayApi.presets.get().then(setPresets)
+    const unsubPresets = window.overlayApi.presets.onState(setPresets)
     // Picks up preset files changed in the explorer.
-    const refreshPresets = () => window.overlayApi.refreshPresets()
+    const refreshPresets = () => window.overlayApi.presets.refresh()
     window.addEventListener('focus', refreshPresets)
 
     return () => {
@@ -93,6 +96,7 @@ export default function App() {
       unsubConn()
       unsubUpdate()
       unsubNews()
+      unsubDirector()
       unsubPresets()
       window.removeEventListener('focus', refreshPresets)
     }
@@ -246,7 +250,7 @@ export default function App() {
           {presets && (
             <section>
               <h2>{mPresets.heading}</h2>
-              <PresetPicker state={presets} disabled={config.editMode} />
+              <PresetPicker api={window.overlayApi.presets} state={presets} kind="overlay" disabled={config.editMode} />
             </section>
           )}
 
@@ -311,6 +315,9 @@ export default function App() {
                 {mNews.footerBtn}
               </button>
             )}
+            <button type="button" className="secondary-btn" onClick={() => window.overlayApi.director.start()}>
+              {directorActive ? messages.director.footerBtnActive : messages.director.footerBtn}
+            </button>
           </div>
           {updateStatus && <span className="app-version">{m.versionLabel(updateStatus.currentVersion)}</span>}
         </footer>

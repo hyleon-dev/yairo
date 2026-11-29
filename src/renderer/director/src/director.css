@@ -1,0 +1,694 @@
+/* TV director window. Builds on the Control Center styles (buttons, dropdowns, modals). */
+
+.director-window .app-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+/* --- top bar ------------------------------------------------------------------- */
+
+.director-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.director-topbar-preset {
+  flex: 1;
+  min-width: 320px;
+}
+
+.director-overlays-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.director-overlays-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* --- layout -------------------------------------------------------------------- */
+
+.director-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(380px, 2fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.director-column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Two small panels side by side, stacked when the column gets narrow. */
+.director-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .director-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.director-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.director-panel-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.director-panel-head h2 {
+  margin: 0;
+}
+
+/* The info popup hangs off the panel head, not off the small button.
+   max-width keeps it inside the panel, so it never widens the scroll area. */
+.director-panel-head .info-hint {
+  position: static;
+}
+
+.director-panel-head .info-hint-popup {
+  top: 100%;
+  left: 0;
+  width: 280px;
+  max-width: 100%;
+}
+
+.director-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.director-panel .hint {
+  margin: 0;
+}
+
+.director-warning {
+  color: var(--color-warning);
+}
+
+.director-small-btn {
+  padding: 4px 10px;
+  font-size: var(--font-body);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+/* --- settings rows (Field in Panel.tsx) ---------------------------------------- */
+
+.director-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--font-body);
+}
+
+.director-fields-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 24px;
+}
+
+.director-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.director-field-label {
+  color: var(--color-text-soft);
+}
+
+/* The toggle centers its content by default. Here it starts left like the field labels. */
+.director-fields .checkbox-slide {
+  justify-content: flex-start;
+}
+
+.director-subheading {
+  margin-top: 4px;
+  color: var(--color-text-soft);
+}
+
+.director-field input {
+  width: 64px;
+}
+
+/* --- graphics grid -------------------------------------------------------------- */
+
+.director-graphics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.director-graphic {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.director-graphic.on-air {
+  border-color: var(--color-danger);
+  background: rgba(var(--color-danger-rgb), 0.08);
+}
+
+.director-graphic-top,
+.director-graphic-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.director-graphic-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.director-graphic-size {
+  color: var(--color-text-muted);
+  font-size: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.director-graphic-size {
+  flex: 1;
+}
+
+.director-scene-desc {
+  color: var(--color-text-muted);
+  font-size: var(--font-body);
+  line-height: 1.35;
+}
+
+
+.director-graphic-options {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.director-segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.director-segmented button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 0;
+  color: var(--color-text-muted);
+  background: transparent;
+}
+
+.director-segmented button + button {
+  border-left: 1px solid var(--color-border);
+}
+
+.director-segmented button:hover {
+  color: var(--color-text-light);
+  background: var(--color-border);
+}
+
+.director-segmented button.selected {
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.director-segmented svg {
+  width: 15px;
+  height: 15px;
+}
+
+
+.director-air-btn {
+  min-width: 72px;
+  padding: 5px 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: var(--color-border);
+}
+
+.director-air-btn.on-air {
+  background: var(--color-danger);
+}
+
+/* --- driver list ----------------------------------------------------------------- */
+
+.director-camera-group {
+  min-width: 160px;
+}
+
+.director-drivers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-body);
+}
+
+/* Sticks while the window content scrolls. */
+.director-drivers th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 6px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: var(--colors-background);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.director-drivers td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--color-surface);
+  white-space: nowrap;
+}
+
+.director-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.director-col-name {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.director-code {
+  font-weight: 700;
+  border-left: 3px solid transparent;
+}
+
+.director-class {
+  padding-left: 4px;
+  border-left: 3px solid transparent;
+}
+
+.director-fastest {
+  color: var(--color-best);
+  font-weight: 600;
+}
+
+.director-driver-pit td {
+  color: var(--color-warning);
+}
+
+.director-driver-out td {
+  color: var(--color-text-dim);
+}
+
+.director-driver-selectable {
+  cursor: pointer;
+}
+
+.director-driver-selectable:hover td {
+  background: var(--color-surface);
+}
+
+.director-driver-on-camera td {
+  background: rgba(var(--color-danger-rgb), 0.12);
+}
+
+.director-camera-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--color-danger);
+}
+
+.director-pick-cell {
+  display: flex;
+  gap: 4px;
+}
+
+.director-pick-btn {
+  min-width: 22px;
+  padding: 0 6px;
+  font-size: var(--font-caption);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid var(--color-border);
+}
+
+.director-pick-btn.selected {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.director-pick-btn svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -2px;
+}
+
+/* --- monitors (battle, driver gaps, lower third) --------------------------------- */
+
+.director-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.director-monitor-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.director-car-label {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left: 3px solid transparent;
+}
+
+.director-car-label small {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.director-monitor-gap {
+  min-width: 100px;
+  text-align: center;
+  font-size: var(--font-header);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.director-monitor-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: var(--font-body);
+  color: var(--color-text-soft);
+}
+
+.director-monitor-details svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+.director-monitor-history {
+  font-variant-numeric: tabular-nums;
+}
+
+.director-closing {
+  color: var(--color-success);
+}
+
+.director-pulling {
+  color: var(--color-danger);
+}
+
+.director-trend-btn {
+  min-width: 96px;
+}
+
+.director-gap-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 90px;
+  font-variant-numeric: tabular-nums;
+}
+
+.director-gap-label small {
+  font-size: var(--font-caption);
+}
+
+.director-gaps-focus {
+  flex: 1.2;
+  display: flex;
+  padding: 2px 0;
+  background: rgba(var(--color-primary-rgb), 0.15);
+  border-radius: var(--radius-sm);
+}
+
+/* --- events ---------------------------------------------------------------------- */
+
+.director-events {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.director-event-settings summary {
+  cursor: pointer;
+  color: var(--color-text-soft);
+  font-size: var(--font-body);
+}
+
+.director-event-settings[open] summary {
+  margin-bottom: 8px;
+}
+
+.director-event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.director-event {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  font-size: var(--font-body);
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+}
+
+.director-event-time {
+  color: var(--color-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.director-event-type {
+  min-width: 84px;
+  font-weight: 600;
+}
+
+.director-event-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.director-event-fastestLap .director-event-type {
+  color: var(--color-best);
+}
+
+/* --- API ---------------------------------------------------------------------------- */
+
+.director-api {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.director-api-base {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.director-api summary {
+  cursor: pointer;
+  color: var(--color-text-soft);
+  font-size: var(--font-body);
+}
+
+.director-api-table {
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: var(--font-body);
+}
+
+.director-api-table td {
+  padding: 3px 12px 3px 0;
+  vertical-align: top;
+}
+
+/* Long paths wrap instead of widening the panel. */
+.director-api-table code {
+  overflow-wrap: anywhere;
+}
+
+/* --- classes (ClassesControls.tsx) ------------------------------------------- */
+
+.director-classes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--font-body);
+}
+
+.director-class-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.director-class-pos {
+  width: 16px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.director-class-color {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+.director-class-sim {
+  width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.director-class-name {
+  flex: 1;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-light);
+  padding: 3px 6px;
+  font-size: var(--font-body);
+}
+
+.director-class-row .overlay-in-line-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* --- favorite (FavoriteControls.tsx) ------------------------------------------- */
+
+.director-pick-favorite.selected {
+  color: #1a1a1a;
+  background: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
+.director-favorite-star {
+  color: var(--color-warning);
+}
+
+.director-favorite-camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.director-favorite-camera svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Event toggles in fixed columns, so they line up. */
+.director-favorite-events {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 8px 28px;
+}
+
+.director-favorite-events .checkbox-slide {
+  justify-content: flex-start;
+}
+
+/* --- size calculator (SizeCalculator.tsx) ------------------------------------ */
+
+.director-size-calc-result {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.director-size-calc-result small {
+  font-size: var(--font-body);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.director-size-calc input[type='range'] {
+  width: 100%;
+  accent-color: var(--color-primary);
+}
+
+.director-size-calc-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.director-size-calc-quick .selected {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}

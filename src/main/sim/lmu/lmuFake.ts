@@ -2,7 +2,7 @@ import type { TrackShape } from '../../../shared/types'
 import type { SimSnapshot, SimSource } from '../snapshot'
 import type { LmuFrame, LmuTelemetry, LmuVehicleScoring } from './lmuParse'
 import { buildTrackShape } from './lmuRest'
-import { buildSnapshot, GreenFlagTimer, type CarNumberLookup, type NationalityLookup } from './lmuSource'
+import { buildSnapshot, GreenFlagTimer, type LmuRestData, type NationalityLookup, type StandingsLookup } from './lmuSource'
 
 // Simulated LMU race for local dev without LMU running ("npm run dev:mock").
 // Builds an LmuFrame and runs it through the real buildSnapshot(), so only shared
@@ -156,8 +156,9 @@ const fakeNationalities = (cars: FakeCar[]): NationalityLookup => ({
   lookup: (_vehFilename, driverName) => cars.find((c) => c.name === driverName)?.nationality.toLowerCase() ?? null
 })
 
-const fakeCarNumbers = (cars: FakeCar[]): CarNumberLookup => ({
-  lookup: (slotId) => cars.find((c) => c.id === slotId)?.number
+const fakeStandings = (cars: FakeCar[]): StandingsLookup => ({
+  carNumber: (slotId) => cars.find((c) => c.id === slotId)?.number,
+  teamName: (slotId) => cars.find((c) => c.id === slotId)?.vehicleName.replace(/ #\d+$/, '')
 })
 
 const sleepArray = new Int32Array(new SharedArrayBuffer(4))
@@ -166,8 +167,14 @@ export class FakeLmuSource implements SimSource {
   readonly name = 'lmu'
   private readonly line = buildTrackLine()
   private readonly cars = createCars()
-  private readonly nationalities = fakeNationalities(this.cars)
-  private readonly carNumbers = fakeCarNumbers(this.cars)
+  private readonly rest: LmuRestData = {
+    focusCarId: -1,
+    cameraGroupId: -1,
+    nationalities: fakeNationalities(this.cars),
+    standings: fakeStandings(this.cars),
+    pitMenu: { veTargetPct: 100, pitStopTimeSec: 42.5 },
+    gameState: { isReplay: false, windMps: 3 }
+  }
   private readonly greenFlag = new GreenFlagTimer()
   private readonly trackShape: TrackShape | null
   private currentET = 0
@@ -197,7 +204,7 @@ export class FakeLmuSource implements SimSource {
     const frame = this.buildFrame()
     const showGreen = this.greenFlag.update(frame.scoring.gamePhase, frame.scoring.currentET)
     return {
-      ...buildSnapshot(frame, -1, this.nationalities, this.carNumbers, { veTargetPct: 100, pitStopTimeSec: 42.5 }, showGreen),
+      ...buildSnapshot(frame, this.rest, showGreen),
       trackShape: this.trackShape
     }
   }
@@ -274,7 +281,8 @@ export class FakeLmuSource implements SimSource {
       timeBehindLeader: (progress(leader) - progress(car)) / car.baseSpeed,
       estimatedLapTime: length / car.baseSpeed,
       flag: car.id === PLAYER_ID && flags.blue ? 6 : 0,
-      inGarageStall: car.inGarage
+      inGarageStall: car.inGarage,
+      pitState: 0
     }))
 
     const telemetry: LmuTelemetry[] = this.cars.map((car) => {
@@ -305,6 +313,7 @@ export class FakeLmuSource implements SimSource {
         deltaBest: car.bestLapTime > 0 ? 0.4 * Math.sin(lapFraction * 2 * Math.PI) : 0,
         vehicleModel: car.vehicleModel,
         vehicleClass: car.classEnum,
+        frontTireCompoundIndex: 0,
         overheating: false,
         partsDetached: car.id === PLAYER_ID,
         // Some fixed damage on the player car, so the Damage overlay has something to show.
@@ -332,6 +341,9 @@ export class FakeLmuSource implements SimSource {
         inRealtime: true,
         ambientTemp: 18,
         trackTemp: 27,
+        cloudCoverage: 2,
+        raining: 0,
+        avgPathWetness: 0,
         sessionTimeRemaining: Math.max(0, SESSION_DURATION_SEC - this.currentET),
         trackLimitsStepsPerPoint: 4,
         trackLimitsStepsPerPenalty: 20

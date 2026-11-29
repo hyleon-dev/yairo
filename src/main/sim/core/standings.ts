@@ -177,7 +177,7 @@ export function buildStandings(snap: SimSnapshot, window: StandingsWindow): Stan
 // BR1 = 1600/ln(2); SoF = BR1 * ln(n / sum(e^(-iRating_i / BR1))).
 // Sanity check: if every driver has the same iRating R, the formula returns
 // exactly R (n factors of e^(-R/BR1) cancel against the n in the numerator).
-function computeStrengthOfField(iRatings: (number | null)[]): number | null {
+export function computeStrengthOfField(iRatings: (number | null)[]): number | null {
   const validRatings = iRatings.filter((r): r is number => r !== null && r > 0)
   if (validRatings.length === 0) return null
 

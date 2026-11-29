@@ -12,7 +12,12 @@ import {
   writeFileSync
 } from 'fs'
 import { basename, join } from 'path'
-import { PRESET_NAME_MAX_LENGTH, type PresetImportError } from '../shared/types'
+import {
+  PRESET_NAME_MAX_LENGTH,
+  PRESET_SCOPES,
+  type PresetImportError,
+  type PresetScope
+} from '../shared/types'
 
 // Generic part of the preset system: files, ids, writing, import check.
 // What a preset contains is defined by a PresetKind (see overlayPresets.ts).
@@ -62,6 +67,48 @@ export type ImportCheck =
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+// For settings stored as { group: { key: value } }, e.g. per overlay.
+// Wrong type = back to default. Number out of range = clamped. Returns the number of fixes.
+export function sanitizeSettingGroups(
+  groups: Record<string, unknown>,
+  defaultsByGroup: Partial<Record<string, Record<string, unknown>>>,
+  clamp: (key: string, value: number) => number,
+  dropUnknown: boolean
+): number {
+  let corrected = 0
+  for (const [group, value] of Object.entries(groups)) {
+    const defaults = defaultsByGroup[group]
+    if (!defaults) {
+      if (dropUnknown) delete groups[group]
+      continue
+    }
+    if (!isRecord(value)) {
+      delete groups[group]
+      corrected++
+      continue
+    }
+    for (const [key, setting] of Object.entries(value)) {
+      if (!Object.prototype.hasOwnProperty.call(defaults, key)) {
+        if (dropUnknown) delete value[key]
+        continue
+      }
+      if (typeof setting !== typeof defaults[key] || (typeof setting === 'number' && !Number.isFinite(setting))) {
+        delete value[key]
+        corrected++
+        continue
+      }
+      if (typeof setting === 'number') {
+        const clamped = clamp(key, setting)
+        if (clamped !== setting) {
+          value[key] = clamped
+          corrected++
+        }
+      }
+    }
+  }
+  return corrected
 }
 
 export function isValidFile<S extends string>(file: PresetFile<S>): file is ValidPresetFile<S> {
@@ -315,7 +362,9 @@ export class PresetStore<S extends string> {
       return { ok: false, reason: 'wrong-format' }
     }
     if (raw.version > PRESET_FORMAT_VERSION) return { ok: false, reason: 'too-new' }
-    if (!this.kind.scopes.includes(raw.scope as S)) return { ok: false, reason: 'unknown-scope' }
+    if (!this.kind.scopes.includes(raw.scope as S)) {
+      return { ok: false, reason: PRESET_SCOPES.includes(raw.scope as PresetScope) ? 'wrong-kind' : 'unknown-scope' }
+    }
 
     const { format: _format, version: _version, id, name, scope, appVersion: _appVersion, ...body } = raw
     const corrected = this.kind.sanitize(body, true)
