@@ -13,6 +13,7 @@ import {
   type HistoryCarsRequest,
   type TeamCarRequest
 } from '../../shared/director'
+import { clamp } from '../../shared/utils'
 import { CameraReturn } from './cameraReturn'
 import { canJoin, EventDetector, joinEvent, lapsToGoWanted, OvertakeCooldown, type DetectedEvent } from './directorEvents'
 import { canReplay, involvedCarsOf, passedCarsOf } from '../../shared/directorFormat'
@@ -80,6 +81,10 @@ export interface DirectorHost {
   focusCamera(carIdx: number, groupId: number | null): void
   // Event log for the director window, newest first.
   publishEvents(log: DirectorEvent[]): void
+}
+
+function intOrNull(value: number | null): number | null {
+  return Number.isInteger(value) ? value : null
 }
 
 // Holds the runtime state of the TV director mode. The mode lives as long as its window.
@@ -431,31 +436,27 @@ export class DirectorService {
   }
 
   setBattleTrendVisible(visible: boolean): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ battleTrendVisible: visible })
+    return this.updateIfActive({ battleTrendVisible: visible })
   }
 
   setGapsTrendVisible(visible: boolean): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ gapsTrendVisible: visible })
+    return this.updateIfActive({ gapsTrendVisible: visible })
   }
 
   // null clears the focus driver.
   setFocusCar(carIdx: number | null): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ focusCarIdx: Number.isInteger(carIdx) ? carIdx : null })
+    return this.updateIfActive({ focusCarIdx: intOrNull(carIdx) })
   }
 
   // Driver of the lower third graphic. null clears it.
   setLowerThirdCar(carIdx: number | null): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ lowerThirdCarIdx: Number.isInteger(carIdx) ? carIdx : null })
+    return this.updateIfActive({ lowerThirdCarIdx: intOrNull(carIdx) })
   }
 
   // null clears the favorite.
   setFavoriteCar(carIdx: number | null): DirectorState {
     if (!this.state.active) return this.state
-    const favoriteCarIdx = Number.isInteger(carIdx) ? carIdx : null
+    const favoriteCarIdx = intOrNull(carIdx)
     return this.update({
       favoriteCarIdx,
       rivalCarIdxs: this.state.rivalCarIdxs.filter((entry) => entry !== favoriteCarIdx)
@@ -464,27 +465,25 @@ export class DirectorService {
 
   // null = the favorite car.
   setPitWindowCar(carIdx: number | null): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ pitWindowCarIdx: Number.isInteger(carIdx) ? carIdx : null })
+    return this.updateIfActive({ pitWindowCarIdx: intOrNull(carIdx) })
   }
 
   setPitWindowExtra(sec: number): DirectorState {
     if (!this.state.active || !Number.isFinite(sec)) return this.state
-    const pitWindowExtraSec = Math.min(PIT_WINDOW_EXTRA_RANGE.max, Math.max(PIT_WINDOW_EXTRA_RANGE.min, sec))
+    const pitWindowExtraSec = clamp(sec, PIT_WINDOW_EXTRA_RANGE.min, PIT_WINDOW_EXTRA_RANGE.max)
     return this.update({ pitWindowExtraSec })
   }
 
   // null = the camera car.
   setLiveLapCar(carIdx: number | null): DirectorState {
     if (!this.state.active) return this.state
-    const liveLapCarIdx = Number.isInteger(carIdx) ? carIdx : null
+    const liveLapCarIdx = intOrNull(carIdx)
     this.host.setSimLiveLap(liveLapCarIdx)
     return this.update({ liveLapCarIdx })
   }
 
   setStintsCar(carIdx: number | null): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ stintsCarIdx: Number.isInteger(carIdx) ? carIdx : null })
+    return this.updateIfActive({ stintsCarIdx: intOrNull(carIdx) })
   }
 
   // null = automatic.
@@ -572,8 +571,7 @@ export class DirectorService {
 
   // null = strongest class.
   setTowerClass(classId: number | null): DirectorState {
-    if (!this.state.active) return this.state
-    return this.update({ towerClassId: Number.isInteger(classId) ? classId : null })
+    return this.updateIfActive({ towerClassId: intOrNull(classId) })
   }
 
   setOverlaysHidden(hidden: boolean): DirectorState {
@@ -673,6 +671,10 @@ export class DirectorService {
     if (hidden === this.state.overlaysHidden) return
     this.host.setOverlaysHidden(hidden)
     this.state = { ...this.state, overlaysHidden: hidden }
+  }
+
+  private updateIfActive(patch: Partial<DirectorState>): DirectorState {
+    return this.state.active ? this.update(patch) : this.state
   }
 
   private update(patch: Partial<DirectorState>): DirectorState {

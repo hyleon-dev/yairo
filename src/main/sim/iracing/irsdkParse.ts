@@ -1,7 +1,7 @@
 import { load } from 'js-yaml'
 import { VAR_TYPE, type TelemetryVariable, type TelemetryVarList, type VarType } from './irsdkTypes'
 
-const VAR_HEADER_SIZE = 144
+export const VAR_HEADER_SIZE = 144
 const NAME_LEN = 32
 const DESC_LEN = 64
 const UNIT_LEN = 32

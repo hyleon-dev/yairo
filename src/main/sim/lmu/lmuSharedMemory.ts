@@ -1,5 +1,18 @@
 import koffi from 'koffi'
 import { LMU_OFFSETS, LMU_SIZES } from './lmuOffsets'
+import {
+  CloseHandle,
+  FILE_MAP_READ,
+  MapViewOfFile,
+  OpenEventA,
+  OpenFileMappingA,
+  RtlMoveMemory,
+  RtlMoveMemoryFromAddress,
+  SYNCHRONIZE,
+  UnmapViewOfFile,
+  WAIT_OBJECT_0,
+  WaitForSingleObject
+} from '../kernel32'
 
 // Access to LMU's built-in shared memory (LMU_Data), see
 // Support/SharedMemoryInterface/SharedMemoryInterface.hpp in the LMU install dir.
@@ -10,21 +23,9 @@ import { LMU_OFFSETS, LMU_SIZES } from './lmuOffsets'
 // (needs atomic CAS on the mapping) can't be used. Instead the copy is taken right after
 // the frame signal, when LMU has just finished writing. TinyPedal reads without lock, too.
 
-const FILE_MAP_READ = 0x0004
-const SYNCHRONIZE = 0x00100000
-const WAIT_OBJECT_0 = 0
 const HWND_OFFSET = LMU_OFFSETS.root.generic + LMU_OFFSETS.generic.appInfo + LMU_OFFSETS.appInfo.mAppWindow
 
-const kernel32 = koffi.load('kernel32.dll')
 const user32 = koffi.load('user32.dll')
-const OpenFileMappingA = kernel32.func('void* __stdcall OpenFileMappingA(uint32 access, bool inherit, str name)')
-const MapViewOfFile = kernel32.func('void* __stdcall MapViewOfFile(void* h, uint32 access, uint32 hi, uint32 lo, size_t n)')
-const UnmapViewOfFile = kernel32.func('bool __stdcall UnmapViewOfFile(void* ptr)')
-const OpenEventA = kernel32.func('void* __stdcall OpenEventA(uint32 access, bool inherit, str name)')
-const WaitForSingleObject = kernel32.func('uint32 __stdcall WaitForSingleObject(void* h, uint32 ms)')
-const CloseHandle = kernel32.func('bool __stdcall CloseHandle(void* h)')
-const RtlMoveMemory = kernel32.func('void __stdcall RtlMoveMemory(_Out_ uint8_t *dst, void *src, size_t n)')
-const RtlMoveMemoryFromAddress = kernel32.func('void __stdcall RtlMoveMemory(_Out_ uint8_t *dst, intptr src, size_t n)')
 const IsWindow = user32.func('bool __stdcall IsWindow(intptr hwnd)')
 
 export class LmuSharedMemory {

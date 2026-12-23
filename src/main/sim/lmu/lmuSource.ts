@@ -34,6 +34,7 @@ import {
   LmuTrackShapeLoader,
   toMapPoint
 } from './lmuRest'
+import { sleepSync } from '../../../shared/utils'
 
 // LMU sends telemetry at 100 Hz. Overlays don't need more than this.
 const FRAME_INTERVAL_MS = 1000 / 30
@@ -99,7 +100,6 @@ export interface LmuRestData {
   gameState: GameStateInfo
 }
 
-const sleepArray = new Int32Array(new SharedArrayBuffer(4))
 
 export class LmuSource implements SimSource {
   readonly name = 'lmu'
@@ -155,12 +155,12 @@ export class LmuSource implements SimSource {
 
   waitForFrame(timeoutMs: number): boolean {
     const pauseMs = FRAME_INTERVAL_MS - LMU_FRAME_MS - (Date.now() - this.lastFrameAt)
-    if (pauseMs > 0) Atomics.wait(sleepArray, 0, 0, pauseMs)
+    sleepSync(pauseMs)
 
     if (!this.shm.isOpen) return false
     // Like a lost connection, so all overlays clear. The wait keeps the worker loop from spinning.
     if (!this.session.inSession) {
-      Atomics.wait(sleepArray, 0, 0, timeoutMs)
+      sleepSync(timeoutMs)
       return false
     }
     // No new frame while paused. Keep publishing as long as the game runs.

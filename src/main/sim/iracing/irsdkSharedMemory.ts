@@ -1,12 +1,20 @@
 import koffi from 'koffi'
+import {
+  CloseHandle,
+  FILE_MAP_READ,
+  MapViewOfFile,
+  OpenEventA,
+  OpenFileMappingA,
+  RtlMoveMemoryFromAddress,
+  SYNCHRONIZE,
+  UnmapViewOfFile,
+  WAIT_OBJECT_0,
+  WaitForSingleObject
+} from '../kernel32'
 
 // Access to iRacing's shared memory, layout from irsdk_defines.h (SDK 1.20).
 // Electron's V8 memory cage forbids ArrayBuffers on foreign memory, so every read
 // copies into our own Buffer (same as lmuSharedMemory.ts).
-
-const FILE_MAP_READ = 0x0004
-const SYNCHRONIZE = 0x00100000
-const WAIT_OBJECT_0 = 0
 
 export interface IrsdkObjectNames {
   map: string
@@ -26,15 +34,6 @@ const VAR_BUF_SIZE = 16
 const MAX_BUFS = 4
 const STATUS_CONNECTED = 1
 const COPY_ATTEMPTS = 2
-
-const kernel32 = koffi.load('kernel32.dll')
-const OpenFileMappingA = kernel32.func('void* __stdcall OpenFileMappingA(uint32 access, bool inherit, str name)')
-const MapViewOfFile = kernel32.func('void* __stdcall MapViewOfFile(void* h, uint32 access, uint32 hi, uint32 lo, size_t n)')
-const UnmapViewOfFile = kernel32.func('bool __stdcall UnmapViewOfFile(void* ptr)')
-const OpenEventA = kernel32.func('void* __stdcall OpenEventA(uint32 access, bool inherit, str name)')
-const WaitForSingleObject = kernel32.func('uint32 __stdcall WaitForSingleObject(void* h, uint32 ms)')
-const CloseHandle = kernel32.func('bool __stdcall CloseHandle(void* h)')
-const RtlMoveMemory = kernel32.func('void __stdcall RtlMoveMemory(_Out_ uint8_t *dst, intptr src, size_t n)')
 
 export interface IrsdkHeader {
   ver: number
@@ -181,6 +180,6 @@ export class IrsdkSharedMemory {
   }
 
   private copyInto(target: Buffer, offset: number, length: number): void {
-    RtlMoveMemory(target, this.baseAddress + BigInt(offset), length)
+    RtlMoveMemoryFromAddress(target, this.baseAddress + BigInt(offset), length)
   }
 }

@@ -1,3 +1,4 @@
+import { median } from '../../../shared/utils'
 import type { TimingLoops } from './timingLoops'
 
 // Learns the time a pit stop costs per class. The stretch from a bit before the pit entry to a bit after
@@ -27,12 +28,6 @@ interface PendingStop {
   exitLine: number | null
   // A caution or red flag during the stop makes the sample worthless.
   spoiled: boolean
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
 export class PitLossLearner {

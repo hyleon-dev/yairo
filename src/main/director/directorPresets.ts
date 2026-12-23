@@ -17,16 +17,12 @@ import {
 import { sanitizeClassConfig } from '../../shared/directorClasses'
 import type { ConfigStore } from '../configStore'
 import { PresetManager } from '../presetManager'
-import { isRecord, sanitizeSettingGroups, type PresetBody, type PresetKind } from '../presetStore'
+import { clampSetting, sanitizeSettingGroups, type PresetBody, type PresetKind } from '../presetStore'
+import { isRecord } from '../../shared/utils'
 
 type DirectorScope = typeof DIRECTOR_PRESET_SCOPE
 
 const DEFAULTS_BY_GROUP = DEFAULT_DIRECTOR_SETTINGS as unknown as Partial<Record<string, Record<string, unknown>>>
-
-function clampSetting(key: string, value: number): number {
-  const range = DIRECTOR_SETTING_RANGES[key]
-  return range ? Math.min(range.max, Math.max(range.min, value)) : value
-}
 
 function isValidValue(key: string, value: unknown): boolean {
   return typeof value !== 'string' || isAllowedDirectorText(key, value)
@@ -51,7 +47,7 @@ const BODY_KEYS = ['settings', 'classes', 'pitLoss', 'teamDrivers', 'sunCorrecti
 function sanitizeDirectorBody(body: PresetBody, dropUnknown: boolean): number {
   let corrected = 0
   if (isRecord(body.settings)) {
-    corrected += sanitizeSettingGroups(body.settings, DEFAULTS_BY_GROUP, clampSetting, dropUnknown)
+    corrected += sanitizeSettingGroups(body.settings, DEFAULTS_BY_GROUP, DIRECTOR_SETTING_RANGES, dropUnknown)
     corrected += dropInvalidTexts(body.settings)
   } else if (body.settings !== undefined) {
     delete body.settings
@@ -110,7 +106,7 @@ export class DirectorPresets {
         .filter(([key, value]) => typeof value === typeof defaults[key] && isValidValue(key, value))
         .map(([key, value]) => [
         key,
-        typeof value === 'number' && Number.isFinite(value) ? clampSetting(key, value) : value
+        typeof value === 'number' && Number.isFinite(value) ? clampSetting(DIRECTOR_SETTING_RANGES, key, value) : value
       ])
     )
     const updated = { ...current, [group]: { ...current[group], ...clamped } }

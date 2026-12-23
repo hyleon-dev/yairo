@@ -22,7 +22,7 @@ import type {
 import type { SimCar, SimSnapshot } from '../snapshot'
 import { assignDriverCodes } from './driverCodes'
 import { displayDriverName } from './driverNames'
-import { computeClassPositions, computeStrengthOfField, isRaceSession } from './standings'
+import { computeClassPositions, computeStrengthOfField, isRaceSession, withFallbacks } from './standings'
 import { BattleTracker } from './battles'
 import { LiveRaceOrder } from './raceOrder'
 import { TimingLoops } from './timingLoops'
@@ -45,6 +45,7 @@ import { estimatedUtcOffsetHours, localSunTimes } from '../../../shared/sun'
 import { flagKind } from '../../../shared/directorFormat'
 import { avgLapTimeSec, exportLapStats, importLapStats, resetLapStats, stintLaps, type LapStatsState } from './tracking'
 import { SessionWatch } from '../../../shared/sessionWatch'
+import { groupBy } from '../../../shared/utils'
 
 // Only runs while the TV director mode is active (see simWorker.ts).
 
@@ -303,114 +304,97 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
     pendingImport = null
   }
 
+  const liveCars = snap.cars.filter((car) => car.isLive)
+  const onTrackCars = liveCars.filter((car) => car.surface !== null)
   timing.update(
-    snap.session.sessionTimeSec,
-    snap.cars
-      .filter((car) => car.isLive && car.surface !== null)
-      .map((car) => ({ carIdx: car.carIdx, lapsCompleted: car.lapsCompleted, lapDistPct: car.lapDistPct }))
-  )
-
-  // Under caution or red everybody is slow, after the flag cars cruise.
-  const green = isGreenRacing(snap)
-  const pitSamples = snap.cars
-    .filter((car) => car.isLive)
-    .map((car) => ({
-      carIdx: car.carIdx,
-      classId: car.classId,
-      surface: car.surface,
-      inPits: car.onPitRoad === true || car.surface === 'in-pit-stall' || car.surface === 'approaching-pits'
-    }))
-  incidents.update(sessionTimeSec, green, pitSamples)
-  fuelUse.update(
-    snap.cars
-      .filter((car) => car.isLive && car.fuel)
-      .map((car) => ({
-        carIdx: car.carIdx,
-        lapsCompleted: car.lapsCompleted,
-        inPits: pitSamples.find((sample) => sample.carIdx === car.carIdx)?.inPits ?? false,
-        vePct: car.fuel?.virtualEnergyPct ?? null,
-        fuelL: car.fuel?.fuelLevelL ?? null
-      })),
-    isYellow(snap)
-  )
-  pitLoss.update(green, pitSamples)
-  onboard.update(
     sessionTimeSec,
-    snap.cars.filter((car) => car.isLive),
-    snap.session.trackLengthM,
-    snap.ownCarIdx,
-    snap.player
-  )
-  sectorTiming.setSectorStarts(snap.session.sectorStartPcts)
-  sectorTiming.update(
-    sessionTimeSec,
-    snap.cars
-      .filter((car) => car.isLive)
-      .map((car) => ({
-        carIdx: car.carIdx,
-        classId: car.classId,
-        inPits: car.onPitRoad === true || car.surface === 'in-pit-stall',
-        bestLapTime: withFallbacks(car).bestLapTime
-      }))
-  )
-
-  raceOrder.update(
-    snap.cars.map((car) => ({
-      carIdx: car.carIdx,
-      officialPosition: withFallbacks(car).position,
-      distance: withFallbacks(car).lapsCompleted + Math.max(0, car.lapDistPct)
-    }))
-  )
-  battles.track(snap)
-  lapHistory.update(
-    snap.cars
-      .filter((car) => car.isLive)
-      .map((car) => ({
-        carIdx: car.carIdx,
-        lapsCompleted: car.lapsCompleted,
-        lastLapTime: car.lastLapTime,
-        inPit: car.onPitRoad === true || car.surface === 'in-pit-stall'
-      }))
-  )
-
-  const raceSession = isRaceSession(snap)
-  let classPositions: Map<number, { position: number }> | null = null
-  stints.update(
-    {
-      timeSec: sessionTimeSec,
-      racing: raceSession && (state === 'racing' || state === 'checkered'),
-      finished: raceSession && state === 'cooldown',
-      classPosition: (carIdx) => {
-        classPositions ??= computeClassPositions(snap)
-        const position = classPositions.get(carIdx)?.position ?? 0
-        return position > 0 ? position : null
-      },
-      stallSec: (carIdx) => pitStall.get(carIdx)
-    },
-    snap.cars
-      .filter((car) => car.isLive && car.surface !== null)
-      .map((car) => ({
-        carIdx: car.carIdx,
-        driverId: car.driverId ?? null,
-        driverName: displayDriverName(car.carIdx, snap.ownCarIdx, car.driverName),
-        lapsCompleted: withFallbacks(car).lapsCompleted,
-        lastLapTime: car.lastLapTime,
-        inPits: car.onPitRoad === true || car.surface === 'in-pit-stall'
-      }))
+    onTrackCars.map((car) => ({ carIdx: car.carIdx, lapsCompleted: car.lapsCompleted, lapDistPct: car.lapDistPct }))
   )
 
   const yellow = isYellow(snap)
+  // Under caution or red everybody is slow, after the flag cars cruise.
+  const green = isGreenRacing(snap)
+  const pitSamples = liveCars.map((car) => ({
+    carIdx: car.carIdx,
+    classId: car.classId,
+    surface: car.surface,
+    inPits: inPitArea(car)
+  }))
+  incidents.update(sessionTimeSec, green, pitSamples)
+  fuelUse.update(
+    liveCars
+      .filter((car) => car.fuel)
+      .map((car) => ({
+        carIdx: car.carIdx,
+        lapsCompleted: car.lapsCompleted,
+        inPits: inPitArea(car),
+        vePct: car.fuel?.virtualEnergyPct ?? null,
+        fuelL: car.fuel?.fuelLevelL ?? null
+      })),
+    yellow
+  )
+  pitLoss.update(green, pitSamples)
+  onboard.update(sessionTimeSec, liveCars, snap.session.trackLengthM, snap.ownCarIdx, snap.player)
+  sectorTiming.setSectorStarts(snap.session.sectorStartPcts)
+  sectorTiming.update(
+    sessionTimeSec,
+    liveCars.map((car) => ({
+      carIdx: car.carIdx,
+      classId: car.classId,
+      inPits: inPit(car),
+      bestLapTime: withFallbacks(car).bestLapTime
+    }))
+  )
+
+  raceOrder.update(
+    snap.cars.map((car) => {
+      const values = withFallbacks(car)
+      return { carIdx: car.carIdx, officialPosition: values.position, distance: values.lapsCompleted + Math.max(0, car.lapDistPct) }
+    })
+  )
+  battles.track(snap)
+  lapHistory.update(
+    liveCars.map((car) => ({
+      carIdx: car.carIdx,
+      lapsCompleted: car.lapsCompleted,
+      lastLapTime: car.lastLapTime,
+      inPit: inPit(car)
+    }))
+  )
+
+  const raceSession = isRaceSession(snap)
+  const recording = raceSession && (state === 'racing' || state === 'checkered')
+  let classPositions: Map<number, { position: number }> | null = null
+  const classPosition = (carIdx: number): number | null => {
+    classPositions ??= computeClassPositions(snap)
+    const position = classPositions.get(carIdx)?.position ?? 0
+    return position > 0 ? position : null
+  }
+  stints.update(
+    {
+      timeSec: sessionTimeSec,
+      racing: recording,
+      finished: raceSession && state === 'cooldown',
+      classPosition,
+      stallSec: (carIdx) => pitStall.get(carIdx)
+    },
+    onTrackCars.map((car) => ({
+      carIdx: car.carIdx,
+      driverId: car.driverId ?? null,
+      driverName: displayDriverName(car.carIdx, snap.ownCarIdx, car.driverName),
+      lapsCompleted: withFallbacks(car).lapsCompleted,
+      lastLapTime: car.lastLapTime,
+      inPits: inPit(car)
+    }))
+  )
+
   raceHistory.update(
     {
       timeSec: sessionTimeSec,
-      recordLaps: raceSession && (state === 'racing' || state === 'checkered'),
-      recordConditions: raceSession && (state === 'racing' || state === 'checkered'),
+      recordLaps: recording,
+      recordConditions: recording,
       yellow,
-      classPosition: (carIdx) => {
-        classPositions ??= computeClassPositions(snap)
-        const position = classPositions.get(carIdx)?.position ?? 0
-        return position > 0 ? position : null
-      },
+      classPosition,
       conditions: () => ({
         airTemp: snap.session.airTemp,
         trackTemp: snap.session.trackTemp,
@@ -419,25 +403,22 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
         yellow
       })
     },
-    snap.cars
-      .filter((car) => car.isLive && car.surface !== null)
-      .map((car) => ({
-        carIdx: car.carIdx,
-        driverId: car.driverId ?? null,
-        lapsCompleted: withFallbacks(car).lapsCompleted,
-        lastLapTime: car.lastLapTime,
-        inPits: car.onPitRoad === true || car.surface === 'in-pit-stall' || car.surface === 'approaching-pits'
-      }))
+    onTrackCars.map((car) => ({
+      carIdx: car.carIdx,
+      driverId: car.driverId ?? null,
+      lapsCompleted: withFallbacks(car).lapsCompleted,
+      lastLapTime: car.lastLapTime,
+      inPits: inPitArea(car)
+    }))
   )
   historyTempUnit = snap.session.airTempUnit
 
   // A stop counts when the car arrives in its pit stall. Cars that already stand there are not counted.
   // After the chequered flag cars drive into the pits to park, that is no stop.
   const stopsCount = state === undefined || state === 'racing'
-  for (const car of snap.cars) {
-    if (!car.isLive) continue
+  for (const car of liveCars) {
     const inStall = car.surface === 'in-pit-stall'
-    pitStall.update(car.carIdx, car.surface, car.onPitRoad === true || inStall, sessionTimeSec)
+    pitStall.update(car.carIdx, car.surface, inPit(car), sessionTimeSec)
     const wasInStall = wasInStallByCarIdx.get(car.carIdx)
     if (stopsCount && inStall && wasInStall === false) {
       pitStopsByCarIdx.set(car.carIdx, (pitStopsByCarIdx.get(car.carIdx) ?? 0) + 1)
@@ -446,7 +427,7 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
   }
 
   // Grid = class order at the green flag. Only known if the director ran at that moment.
-  if (state === 'racing' && lastSessionState !== undefined && lastSessionState !== 'racing' && isRaceSession(snap)) {
+  if (state === 'racing' && lastSessionState !== undefined && lastSessionState !== 'racing' && raceSession) {
     greenTimeSec = sessionTimeSec
     for (const [carIdx, info] of computeClassPositions(snap)) {
       if (info.position > 0) startClassPositionByCarIdx.set(carIdx, info.position)
@@ -537,38 +518,25 @@ function buildLiveLap(snap: SimSnapshot, cars: DirectorCar[]): DirectorLiveLap |
   return lap && isRaceSession(snap) ? { ...lap, projectedClassPosition: null } : lap
 }
 
-// Seconds `behindIdx` is behind `aheadIdx`, null if not measured yet. For the battle graphic.
-export function measuredGap(behindIdx: number, aheadIdx: number): number | null {
-  return timing.gap(behindIdx, aheadIdx)
-}
-
 interface Row {
   car: SimCar
   position: number
   overallSortKey: number
   classPosition: number
   progress: number
+  lapsCompleted: number
   bestLapTime: number
   lastLapTime: number
   gapToLeaderSec: number
 }
 
-function withFallbacks(car: SimCar): {
-  position: number
-  lapsCompleted: number
-  bestLapTime: number
-  lastLapTime: number
-  gapToLeaderSec: number
-} {
-  const official = car.official
-  return {
-    position: car.position > 0 ? car.position : (official?.position ?? 0),
-    lapsCompleted: car.lapsCompleted > 0 ? car.lapsCompleted : (official?.lapsCompleted ?? car.lapsCompleted),
-    bestLapTime: car.bestLapTime > 0 ? car.bestLapTime : (official?.bestLapTime ?? car.bestLapTime),
-    lastLapTime: car.lastLapTime > 0 ? car.lastLapTime : (official?.lastLapTime ?? car.lastLapTime),
-    // iRacing sends -1 to spectators. Then the gap from the last line crossing.
-    gapToLeaderSec: car.gapToLeaderSec >= 0 ? car.gapToLeaderSec : (official?.gapToLeaderSec ?? -1)
-  }
+function inPit(car: SimCar): boolean {
+  return car.onPitRoad === true || car.surface === 'in-pit-stall'
+}
+
+// Also counts the pit entry.
+function inPitArea(car: SimCar): boolean {
+  return inPit(car) || car.surface === 'approaching-pits'
 }
 
 function positiveOrInfinity(value: number): number {
@@ -623,12 +591,12 @@ export function buildDisplayFrame(live: DirectorFrame, snap: SimSnapshot): Direc
 }
 
 export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
+  const isRace = isRaceSession(snap)
   const sinceGreenSec = greenTimeSec !== null ? Math.max(0, snap.session.sessionTimeSec - greenTimeSec) : null
   const elapsedSec =
-    isRaceSession(snap) && snap.session.state === 'racing'
+    isRace && snap.session.state === 'racing'
       ? raceElapsed(snap.session.timeTotalSec ?? null, snap.session.timeRemainSec, sinceGreenSec)
       : null
-  const isRace = isRaceSession(snap)
   // Series without push-to-pass report 0 for all cars (IndyCar on ovals).
   const hasP2p = isRace && snap.cars.some((car) => (car.p2p?.count ?? -1) > 0)
   const live = useLiveOrder(snap) ? livePositions(snap) : null
@@ -651,18 +619,14 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
         : positiveOrInfinity(values.bestLapTime),
       classPosition: live?.get(car.carIdx)?.classPosition ?? classPositions.get(car.carIdx)?.position ?? 0,
       progress: values.lapsCompleted + car.lapDistPct,
+      lapsCompleted: values.lapsCompleted,
       bestLapTime: values.bestLapTime,
       lastLapTime: values.lastLapTime,
       gapToLeaderSec: values.gapToLeaderSec
     }
   })
 
-  const rowsByClass = new Map<number, Row[]>()
-  for (const row of rows) {
-    const list = rowsByClass.get(row.car.classId) ?? []
-    list.push(row)
-    rowsByClass.set(row.car.classId, list)
-  }
+  const rowsByClass = groupBy(rows, (row) => row.car.classId)
 
   battles.setNeighbors({ ahead: null, behind: null })
   const carsByIdx = new Map<number, DirectorCar>()
@@ -702,9 +666,8 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
         isRace && other ? Math.max(0, Math.floor(other.progress - row.progress)) : 0
 
       const intervalSec = timeGap(ahead)
-      if (isRace) intervalTrends.sample(car.carIdx, ahead?.car.carIdx ?? null, withFallbacks(car).lapsCompleted, intervalSec)
+      if (isRace) intervalTrends.sample(car.carIdx, ahead?.car.carIdx ?? null, row.lapsCompleted, intervalSec)
 
-      const inPit = car.onPitRoad === true || car.surface === 'in-pit-stall'
       carsByIdx.set(car.carIdx, {
         carIdx: car.carIdx,
         driverId: car.driverId ?? null,
@@ -724,7 +687,7 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
         position: row.position,
         classPosition: row.classPosition,
         startClassPosition: startClassPositionByCarIdx.get(car.carIdx) ?? null,
-        lapsCompleted: withFallbacks(car).lapsCompleted,
+        lapsCompleted: row.lapsCompleted,
         lapDistPct: car.lapDistPct,
         gapToClassLeaderSec: timeGap(leader),
         intervalSec,
@@ -735,9 +698,9 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
         bestLapTime: row.bestLapTime,
         isClassFastestLap: row.bestLapTime > 0 && row.bestLapTime === classBest,
         avgLapTime: avgLapTimeSec(car.driverId),
-        stintLaps: stintLaps(car.carIdx, withFallbacks(car).lapsCompleted),
+        stintLaps: stintLaps(car.carIdx, row.lapsCompleted),
         ...stints.summary(car.carIdx, snap.session.sessionTimeSec),
-        status: !car.isLive || car.surface === null ? 'out' : inPit ? 'pit' : 'running',
+        status: !car.isLive || car.surface === null ? 'out' : inPit(car) ? 'pit' : 'running',
         pitStops: car.pitStops ?? pitStopsByCarIdx.get(car.carIdx) ?? 0,
         lastStallSec: pitStall.get(car.carIdx),
         incident: incidents.get(car.carIdx),

@@ -50,11 +50,7 @@ export function buildRelative(snap: SimSnapshot, window: RelativeWindow): Relati
         lapDistPct: car.lapDistPct,
         estLapTime: car.classEstLapTime > 0 ? car.classEstLapTime : 0,
         isInPit: car.surface === 'in-pit-stall' || car.surface === 'approaching-pits',
-        // Named "isFocused" (not "isPlayer") because focusCarIdx is, while
-        // spectating, the watched car, not necessarily our own.
-        // Mapped back to the public "isPlayer" field name below
-        // (RelativeDriver.isPlayer). The frontend uses that name regardless
-        // of which car it refers to.
+        // While spectating this is the watched car, not necessarily our own. Sent as RelativeDriver.isPlayer.
         isFocused: car.carIdx === snap.focusCarIdx,
         iRating: car.iRating,
         iRatingChange: classPosition?.iRatingChange ?? null,
@@ -100,28 +96,12 @@ export function buildRelative(snap: SimSnapshot, window: RelativeWindow): Relati
   const start = Math.max(0, focusIndex - window.ahead)
   const end = Math.min(withGap.length, focusIndex + window.behind + 1)
 
-  const drivers: RelativeDriver[] = withGap.slice(start, end).map((row) => ({
-    carIdx: row.carIdx,
-    position: row.position,
-    carNumber: row.carNumber,
-    driverName: row.driverName,
-    lap: row.lap,
-    stintLaps: row.stintLaps,
-    gapToPlayerSec: row.gapToPlayerSec,
+  const drivers: RelativeDriver[] = withGap.slice(start, end).map(({ lapDistPct, estLapTime: _, isFocused, ...row }) => ({
+    ...row,
+    isPlayer: isFocused,
     // Laps aren't synchronized to a race distance in practice/qualifying (drivers pit
     // whenever), so a lap difference there doesn't mean "lapped" like it does in a race.
-    lapsDifference: isRace
-      ? resolveLapsDifference(row.lap - focusDriver.lap, focusDriver.lapDistPct, row.lapDistPct)
-      : 0,
-    isPlayer: row.isFocused,
-    isInPit: row.isInPit,
-    iRating: row.iRating,
-    iRatingChange: row.iRatingChange,
-    licString: row.licString,
-    licColorHex: row.licColorHex,
-    classColorHex: row.classColorHex,
-    avgLapTimeSec: row.avgLapTimeSec,
-    lastLapTime: row.lastLapTime
+    lapsDifference: isRace ? resolveLapsDifference(row.lap - focusDriver.lap, focusDriver.lapDistPct, lapDistPct) : 0
   }))
 
   return { sim: snap.sim, drivers }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { DirectorCar, DirectorOnboard, ImageChoice, SpeedUnit } from '../../../../shared/director'
 import { messages } from '../../../../shared/messages'
+import { clamp01 } from '../../../../shared/utils'
 import { CarImage, HelmetImage } from '../CarImages'
 
 const m = messages.broadcast
@@ -17,7 +18,7 @@ function gearText(gear: number): string {
 function Pedal({ value, className }: { value: number; className: string }) {
   return (
     <span className={`bc-onboard-pedal ${className}`}>
-      <span style={{ transform: `scaleY(${Math.min(1, Math.max(0, value))})` }} />
+      <span style={{ transform: `scaleY(${clamp01(value)})` }} />
     </span>
   )
 }

@@ -63,23 +63,21 @@ export class SimService extends EventEmitter {
   private worker: Worker | null = null
   private connected = false
   private needsSetup = false
-  // Re-sent to every new worker, so a sim switch keeps the current overlay settings.
-  private relativeWindow: SimWorkerCommand | null = null
-  private standingsWindow: SimWorkerCommand | null = null
-  private directorEnabled: SimWorkerCommand = { type: 'set-director-enabled', enabled: false }
-  private battles: SimWorkerCommand = { type: 'set-battles', pair: null, focusCarIdx: null, trendLaps: 3 }
-  private pitWindow: SimWorkerCommand = {
-    type: 'set-pit-window',
-    request: { carIdx: null, manualLossBySimName: {}, extraSec: 0 }
-  }
-  private liveLap: SimWorkerCommand = { type: 'set-live-lap', request: { carIdx: null, reference: 'class', holdSec: 4 } }
-  private stintsCar: SimWorkerCommand = { type: 'set-stints-car', carIdx: null }
-  private historyCars: SimWorkerCommand = {
-    type: 'set-history-cars',
-    request: { carIdxs: null, favoriteCarIdx: null, battle: null, classId: null }
-  }
-  private teamCar: SimWorkerCommand = { type: 'set-team-car', request: { carIdx: null, rivalCarIdxs: [], manualDrivers: [] } }
-  private sunCorrections: SimWorkerCommand = { type: 'set-sun-corrections', config: {} }
+  // Latest command per type. Re-sent to every new worker, so a sim switch keeps the current settings.
+  private readonly kept = new Map<SimWorkerCommand['type'], SimWorkerCommand>(
+    (
+      [
+        { type: 'set-director-enabled', enabled: false },
+        { type: 'set-battles', pair: null, focusCarIdx: null, trendLaps: 3 },
+        { type: 'set-pit-window', request: { carIdx: null, manualLossBySimName: {}, extraSec: 0 } },
+        { type: 'set-live-lap', request: { carIdx: null, reference: 'class', holdSec: 4 } },
+        { type: 'set-stints-car', carIdx: null },
+        { type: 'set-history-cars', request: { carIdxs: null, favoriteCarIdx: null, battle: null, classId: null } },
+        { type: 'set-team-car', request: { carIdx: null, rivalCarIdxs: [], manualDrivers: [] } },
+        { type: 'set-sun-corrections', config: {} }
+      ] satisfies SimWorkerCommand[]
+    ).map((command) => [command.type, command])
+  )
   private switching: Promise<void> = Promise.resolve()
 
   start(simulator: SimulatorId): void {
@@ -149,16 +147,7 @@ export class SimService extends EventEmitter {
       console.error('sim worker error:', err)
     })
 
-    if (this.relativeWindow) worker.postMessage(this.relativeWindow)
-    if (this.standingsWindow) worker.postMessage(this.standingsWindow)
-    worker.postMessage(this.directorEnabled)
-    worker.postMessage(this.battles)
-    worker.postMessage(this.pitWindow)
-    worker.postMessage(this.liveLap)
-    worker.postMessage(this.stintsCar)
-    worker.postMessage(this.historyCars)
-    worker.postMessage(this.teamCar)
-    worker.postMessage(this.sunCorrections)
+    for (const command of this.kept.values()) worker.postMessage(command)
   }
 
   // Asks the worker to end between two frames (see the 'stop' command) and waits for it.
@@ -176,8 +165,7 @@ export class SimService extends EventEmitter {
     if (!worker) return
 
     const exited = new Promise<void>((resolve) => worker.once('exit', () => resolve()))
-    const stopCommand: SimWorkerCommand = { type: 'stop' }
-    worker.postMessage(stopCommand)
+    worker.postMessage({ type: 'stop' } satisfies SimWorkerCommand)
 
     const timedOut = await Promise.race([
       exited.then(() => false),
@@ -200,85 +188,78 @@ export class SimService extends EventEmitter {
 
   // How many drivers ahead/behind the car in focus the Relative overlay
   setRelativeWindow(ahead: number, behind: number): void {
-    this.relativeWindow = { type: 'set-relative-window', ahead, behind }
-    this.worker?.postMessage(this.relativeWindow)
+    this.keep({ type: 'set-relative-window', ahead, behind })
   }
 
   // How many drivers ahead/behind the car in focus are shown in the Standings
   // overlay in addition to the leading "topCount" drivers
   setStandingsWindow(ahead: number, behind: number, topCount: number): void {
-    this.standingsWindow = { type: 'set-standings-window', ahead, behind, topCount }
-    this.worker?.postMessage(this.standingsWindow)
+    this.keep({ type: 'set-standings-window', ahead, behind, topCount })
   }
 
   setBattles(pair: BattlePair | null, focusCarIdx: number | null, trendLaps: number): void {
-    this.battles = { type: 'set-battles', pair, focusCarIdx, trendLaps }
-    this.worker?.postMessage(this.battles)
+    this.keep({ type: 'set-battles', pair, focusCarIdx, trendLaps })
   }
 
   setPitWindow(request: PitWindowRequest): void {
-    this.pitWindow = { type: 'set-pit-window', request }
-    this.worker?.postMessage(this.pitWindow)
+    this.keep({ type: 'set-pit-window', request })
   }
 
   setLiveLap(request: LiveLapRequest): void {
-    this.liveLap = { type: 'set-live-lap', request }
-    this.worker?.postMessage(this.liveLap)
+    this.keep({ type: 'set-live-lap', request })
   }
 
   setStintsCar(carIdx: number | null): void {
-    this.stintsCar = { type: 'set-stints-car', carIdx }
-    this.worker?.postMessage(this.stintsCar)
+    this.keep({ type: 'set-stints-car', carIdx })
   }
 
   setSunCorrections(config: SunCorrectionConfig): void {
-    this.sunCorrections = { type: 'set-sun-corrections', config }
-    this.worker?.postMessage(this.sunCorrections)
+    this.keep({ type: 'set-sun-corrections', config })
   }
 
   setTeamCar(request: TeamCarRequest): void {
-    this.teamCar = { type: 'set-team-car', request }
-    this.worker?.postMessage(this.teamCar)
+    this.keep({ type: 'set-team-car', request })
   }
 
   setHistoryCars(request: HistoryCarsRequest): void {
-    this.historyCars = { type: 'set-history-cars', request }
-    this.worker?.postMessage(this.historyCars)
+    this.keep({ type: 'set-history-cars', request })
+  }
+
+  setDirectorEnabled(enabled: boolean): void {
+    this.keep({ type: 'set-director-enabled', enabled })
   }
 
   focusCameraTarget(target: CameraTarget): void {
-    const command: SimWorkerCommand = { type: 'focus-camera-target', target }
-    this.worker?.postMessage(command)
+    this.send({ type: 'focus-camera-target', target })
   }
 
   setSimUiHidden(hidden: boolean): void {
-    const command: SimWorkerCommand = { type: 'set-sim-ui-hidden', hidden }
-    this.worker?.postMessage(command)
+    this.send({ type: 'set-sim-ui-hidden', hidden })
   }
 
   replay(command: SimReplayCommand): void {
-    const message: SimWorkerCommand = { type: 'replay', command }
-    this.worker?.postMessage(message)
+    this.send({ type: 'replay', command })
   }
 
   focusCamera(carIdx: number, groupId: number | null): void {
-    const command: SimWorkerCommand = { type: 'focus-camera', carIdx, groupId }
-    this.worker?.postMessage(command)
+    this.send({ type: 'focus-camera', carIdx, groupId })
   }
 
   // Only for the running worker. A new worker after a sim switch is another session anyway.
   restoreDirectorTracking(data: DirectorTrackingData, cars: { carIdx: number; carNumber: string }[]): void {
-    const command: SimWorkerCommand = { type: 'restore-director-tracking', data, cars }
-    this.worker?.postMessage(command)
+    this.send({ type: 'restore-director-tracking', data, cars })
   }
 
   discardDirectorTracking(): void {
-    const command: SimWorkerCommand = { type: 'discard-director-tracking' }
-    this.worker?.postMessage(command)
+    this.send({ type: 'discard-director-tracking' })
   }
 
-  setDirectorEnabled(enabled: boolean): void {
-    this.directorEnabled = { type: 'set-director-enabled', enabled }
-    this.worker?.postMessage(this.directorEnabled)
+  private keep(command: SimWorkerCommand): void {
+    this.kept.set(command.type, command)
+    this.send(command)
+  }
+
+  private send(command: SimWorkerCommand): void {
+    this.worker?.postMessage(command)
   }
 }

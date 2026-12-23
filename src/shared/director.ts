@@ -1,5 +1,8 @@
 // Shared types for the TV director mode (see dev-docs/plan-tv-director.md).
 
+import type { NumberRange } from './types'
+import { clamp, isRecord } from './utils'
+
 export type BroadcastGraphicId =
   | 'tower'
   | 'battle'
@@ -113,10 +116,6 @@ export const BROADCAST_SCENES: readonly BroadcastSceneInfo[] = [
   }
 ]
 
-export function isBroadcastSceneId(value: unknown): value is BroadcastSceneId {
-  return BROADCAST_SCENES.some((scene) => scene.id === value)
-}
-
 export function broadcastScenePath(id: BroadcastSceneId): string {
   return `/director/scene/${id}`
 }
@@ -181,17 +180,15 @@ export type PitLossConfig = Record<string, Record<string, number>>
 
 // Own preset file, but it can be imported. Drops wrong entries, clamps the seconds.
 export function sanitizePitLossConfig(value: unknown): PitLossConfig {
-  const isObject = (entry: unknown): entry is Record<string, unknown> =>
-    typeof entry === 'object' && entry !== null && !Array.isArray(entry)
-  if (!isObject(value)) return {}
+  if (!isRecord(value)) return {}
   const result: PitLossConfig = {}
   let count = 0
   for (const [trackId, classes] of Object.entries(value)) {
-    if (!/^\d+$/.test(trackId) || !isObject(classes)) continue
+    if (!/^\d+$/.test(trackId) || !isRecord(classes)) continue
     for (const [simName, sec] of Object.entries(classes)) {
       if (simName === '' || typeof sec !== 'number' || !Number.isFinite(sec) || count >= PIT_LOSS_MAX_ENTRIES) continue
       result[trackId] ??= {}
-      result[trackId][simName.slice(0, 100)] = Math.min(PIT_LOSS_RANGE.max, Math.max(PIT_LOSS_RANGE.min, sec))
+      result[trackId][simName.slice(0, 100)] = clamp(sec, PIT_LOSS_RANGE.min, PIT_LOSS_RANGE.max)
       count++
     }
   }
@@ -548,7 +545,7 @@ export const MAX_RIVALS = 3
 export const LAPS_TO_GO_MAX = 20
 
 // Allowed number ranges per setting key, used by the import check and the UI.
-export const DIRECTOR_SETTING_RANGES: Partial<Record<string, { min: number; max: number }>> = {
+export const DIRECTOR_SETTING_RANGES: Partial<Record<string, NumberRange>> = {
   trendLaps: { min: 1, max: 10 },
   // Upper limit = laps kept by LapHistory (sim/core/lapHistory.ts).
   lapCount: { min: 2, max: 10 },
@@ -604,10 +601,6 @@ export interface DirectorClassConfig {
 export const CLASS_NAME_MAX_LENGTH = 24
 // Limits the preset size, also for imported files.
 export const CLASS_CONFIG_MAX_ENTRIES = 50
-
-export function emptyClassConfig(): DirectorClassConfig {
-  return { order: [], names: {} }
-}
 
 export function graphicAlign(settings: DirectorSettings | null, id: BroadcastGraphicId): { x: AlignX; y: AlignY } {
   const keys = alignKeys(id)
@@ -838,12 +831,12 @@ export const SUN_CORRECTION_RANGE = { min: -12, max: 12 } as const
 const SUN_CORRECTION_MAX_TRACKS = 500
 
 export function sanitizeSunCorrectionConfig(value: unknown): SunCorrectionConfig {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  if (!isRecord(value)) return {}
   const result: SunCorrectionConfig = {}
   for (const [trackId, hours] of Object.entries(value)) {
     if (Object.keys(result).length >= SUN_CORRECTION_MAX_TRACKS) break
     if (!/^\d+$/.test(trackId) || typeof hours !== 'number' || !Number.isFinite(hours) || hours === 0) continue
-    result[trackId] = Math.min(SUN_CORRECTION_RANGE.max, Math.max(SUN_CORRECTION_RANGE.min, Math.round(hours * 2) / 2))
+    result[trackId] = clamp(Math.round(hours * 2) / 2, SUN_CORRECTION_RANGE.min, SUN_CORRECTION_RANGE.max)
   }
   return result
 }
@@ -856,7 +849,7 @@ const TEAM_DRIVERS_MAX_CARS = 200
 
 // Own preset entry, but it can be imported. Drops wrong entries, trims and cuts the names.
 export function sanitizeTeamDriversConfig(value: unknown): TeamDriversConfig {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  if (!isRecord(value)) return {}
   const result: TeamDriversConfig = {}
   for (const [carNumber, names] of Object.entries(value)) {
     if (Object.keys(result).length >= TEAM_DRIVERS_MAX_CARS) break

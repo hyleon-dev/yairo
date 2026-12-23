@@ -1,4 +1,5 @@
 import type { DirectorHistoryLap } from './director'
+import { median } from './utils'
 
 // Series colors of the history charts, dark steps of the dataviz default palette. Checked on the
 // graphics background #15151e with the skill's validator (slots 1 to 6, all checks pass).
@@ -38,12 +39,6 @@ export function linearTrend(points: { x: number; y: number }[]): { slope: number
   if (sxx === 0) return null
   const slope = sxy / sxx
   return { slope, intercept: meanY - slope * meanX }
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
 // The running and the previous stint, oldest first. A pit lap (in-lap or out-lap) splits two stints.

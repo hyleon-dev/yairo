@@ -15,9 +15,11 @@ import { basename, join } from 'path'
 import {
   PRESET_NAME_MAX_LENGTH,
   PRESET_SCOPES,
+  type NumberRange,
   type PresetImportError,
   type PresetScope
 } from '../shared/types'
+import { clamp, isRecord, sleepSync } from '../shared/utils'
 
 // Generic part of the preset system: files, ids, writing, import check.
 // What a preset contains is defined by a PresetKind (see overlayPresets.ts).
@@ -65,8 +67,11 @@ export type ImportCheck =
   | { ok: true; doc: PresetDoc; corrected: number }
   | { ok: false; reason: PresetImportError }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+export type SettingRanges = Partial<Record<string, NumberRange>>
+
+export function clampSetting(ranges: SettingRanges, key: string, value: number): number {
+  const range = ranges[key]
+  return range ? clamp(value, range.min, range.max) : value
 }
 
 // For settings stored as { group: { key: value } }, e.g. per overlay.
@@ -74,7 +79,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function sanitizeSettingGroups(
   groups: Record<string, unknown>,
   defaultsByGroup: Partial<Record<string, Record<string, unknown>>>,
-  clamp: (key: string, value: number) => number,
+  ranges: SettingRanges,
   dropUnknown: boolean
 ): number {
   let corrected = 0
@@ -100,7 +105,7 @@ export function sanitizeSettingGroups(
         continue
       }
       if (typeof setting === 'number') {
-        const clamped = clamp(key, setting)
+        const clamped = clampSetting(ranges, key, setting)
         if (clamped !== setting) {
           value[key] = clamped
           corrected++
@@ -151,10 +156,6 @@ export function normalizePresetName(name: unknown, fallback: string): string {
 
 function parseJson(text: string): unknown {
   return JSON.parse(text.replace(/^﻿/, ''))
-}
-
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
 export class PresetStore<S extends string> {

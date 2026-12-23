@@ -1,13 +1,12 @@
 import type { IrsdkLike } from './iracingSource'
 import { IRSDK_VERSION, IrsdkSharedMemory, type IrsdkHeader } from './irsdkSharedMemory'
-import { decodeSessionString, LazyTelemetry, parseSessionYaml, parseVarHeaders } from './irsdkParse'
+import { decodeSessionString, LazyTelemetry, parseSessionYaml, parseVarHeaders, VAR_HEADER_SIZE } from './irsdkParse'
+import { sleepSync } from '../../../shared/utils'
 import { sendReplayCommand, setCameraState, switchCameraToCar, switchCameraToTarget } from './irsdkBroadcast'
 import type { CameraTarget } from '../../../shared/types'
 import type { SimReplayCommand } from '../snapshot'
 import type { CameraInfo, SplitTimeInfo, DriverInfo, SessionList, TelemetryVarList, WeekendInfo } from './irsdkTypes'
 
-const VAR_HEADER_SIZE = 144
-const sleepArray = new Int32Array(new SharedArrayBuffer(4))
 
 // Reader for the iRacing SDK. Decodes telemetry lazily
 // and parses the session YAML only when iRacing updates it.
@@ -36,7 +35,7 @@ export class IrsdkClient implements IrsdkLike {
   waitForData(timeoutMs = 1000 / 60): boolean {
     if (!this.shm.isOpen) {
       // Keeps the worker loop from spinning while iRacing is not running.
-      Atomics.wait(sleepArray, 0, 0, timeoutMs)
+      sleepSync(timeoutMs)
       return false
     }
 

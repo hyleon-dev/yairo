@@ -18,8 +18,7 @@ import {
   type TrackMapData,
   type TrackShape
 } from '../../../shared/types'
-import { hexToRgbTriplet } from '../../../shared/color'
-import { COLOR_CORRECTION_FILTER_SVG_ID, COLOR_CORRECTION_FILTER_SVG_MARKUP, colorCorrectionFilterId } from '../../../shared/colorCorrectionFilters'
+import { applyAccentColor, applyColorCorrectionMode } from './documentTheme'
 
 export interface OverlayBridgeState {
   telemetry: TelemetryData | null
@@ -37,24 +36,9 @@ export interface OverlayBridgeState {
   connected: boolean
 }
 
-// Applied directly here, not returned as state. This way every overlay
-// window picks up a live accent color change without every overlay's App
-// needing its own effect for it.
-function applyAccentColor(hex: string): void {
-  document.documentElement.style.setProperty('--color-accent', hex)
-  document.documentElement.style.setProperty('--color-accent-rgb', hexToRgbTriplet(hex))
-}
-
-// Only ever called from subscribeViaElectron, the real overlay window this
-// user is looking at. Deliberately never called from subscribeViaWebSocket.
-// This way a stream viewer hitting the OBS/browser URL keeps seeing normal
-// colors.
-function applyColorCorrectionMode(mode: ColorCorrectionMode): void {
-  if (!document.getElementById(COLOR_CORRECTION_FILTER_SVG_ID)) {
-    document.body.insertAdjacentHTML('beforeend', COLOR_CORRECTION_FILTER_SVG_MARKUP)
-  }
-  document.documentElement.style.filter = mode === 'none' ? '' : `url(#${colorCorrectionFilterId(mode)})`
-}
+// applyColorCorrectionMode() only runs in subscribeViaElectron, the real overlay window this
+// user is looking at, never in subscribeViaWebSocket. This way a stream viewer hitting the
+// OBS/browser URL keeps seeing normal colors.
 
 // Overlays run either as Electron BrowserWindow (window.overlayApi via
 // contextBridge) or as plain browser page (see overlayServer.ts).

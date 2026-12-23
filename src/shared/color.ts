@@ -12,10 +12,6 @@ export interface RgbColor {
 
 const HEX_RE = /^#?([0-9a-f]{6})$/i
 
-export function isValidHex(hex: string): boolean {
-  return HEX_RE.test(hex)
-}
-
 export function hexToRgb(hex: string): RgbColor {
   const match = HEX_RE.exec(hex)
   if (!match) return { r: 0, g: 0, b: 0 }

@@ -9,7 +9,9 @@ import type {
   WeekendInfo
 } from './irsdkTypes'
 import { FLAG_BITS } from '../../../shared/types'
+import { sleepSync } from '../../../shared/utils'
 import type { SimReplayCommand } from '../snapshot'
+import { PACE_FLAG_END_OF_LINE, PACE_FLAG_FREE_PASS, PACE_FLAG_WAVED_AROUND } from '../core/pace'
 
 // Simulated race session for local dev without iRacing running (see
 // "npm run dev:mock", IRSDK_MOCK=1 in iracingSource.ts).
@@ -157,9 +159,6 @@ const PACE_END_OF_LINE_SEC = 20
 const PACE_END_OF_LINE_CAR_IDX = 2
 const ONE_TO_GO_SEC = 20
 // irsdk_PaceFlags.
-const PACE_FLAG_END_OF_LINE = 0x01
-const PACE_FLAG_FREE_PASS = 0x02
-const PACE_FLAG_WAVED_AROUND = 0x04
 const TEAM_RAIN_SEC: [number, number] = [480, 720]
 const TIRE_WEAR_SEC_PER_LAP = 0.06
 
@@ -284,9 +283,7 @@ export class FakeIRacingSDK {
   waitForData(timeoutMs = 16): boolean {
     const elapsed = Date.now() - this.lastTickAt
     const remaining = timeoutMs - elapsed
-    if (remaining > 0) {
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, remaining)
-    }
+    sleepSync(remaining)
 
     const now = Date.now()
     const dtSec = (now - this.lastTickAt) / 1000

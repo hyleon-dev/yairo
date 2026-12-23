@@ -12,6 +12,7 @@ import type {
 import { SyncBadge } from '../SyncBadge'
 import { energyLapsLeft, energyText, flagKind, formatClock, formatGap, formatIRating, formatLapTime, positionsGained, shortCompoundName, showsTeamNames } from '../../../../shared/directorFormat'
 import { messages } from '../../../../shared/messages'
+import { clamp01 } from '../../../../shared/utils'
 import { manufacturerLogoDataUri } from '../../../overlay/src/manufacturerLogos/registry'
 import { useFlip } from '../useFlip'
 import { watchLap, type LapWatch } from '../lapFlyout'
@@ -253,7 +254,7 @@ function TowerRow({ car, mode, flyoutSec, isRace, index, onCamera, favorite, det
               {value.sub && <small className="bc-tower-sub">{value.sub}</small>}
               {value.bar !== undefined && (
                 <span className="bc-tower-bar">
-                  <span style={{ transform: `scaleX(${Math.min(1, Math.max(0, value.bar))})` }} />
+                  <span style={{ transform: `scaleX(${clamp01(value.bar)})` }} />
                 </span>
               )}
             </span>

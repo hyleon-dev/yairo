@@ -6,7 +6,6 @@ import {
   OVERLAY_SETTING_RANGES,
   SIMULATOR_IDS,
   type AnyOverlaySettings,
-  type NumberRange,
   type OverlayBounds,
   type OverlayConfig,
   type OverlayId,
@@ -16,7 +15,8 @@ import {
 import type { ConfigStore } from './configStore'
 import { DEFAULT_OVERLAYS, mergeOverlays } from './overlayLayout'
 import { PresetManager } from './presetManager'
-import { isRecord, sanitizeSettingGroups, type PresetBody, type PresetKind } from './presetStore'
+import { clampSetting, sanitizeSettingGroups, type PresetBody, type PresetKind } from './presetStore'
+import { isRecord } from '../shared/utils'
 
 const BODY_KEYS = new Set(['targetLapTimeSec', 'layout', 'overlaySettings'])
 
@@ -36,11 +36,6 @@ function defaultBody(): PresetBody {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
-}
-
-function clampSetting(key: string, value: number): number {
-  const range = (OVERLAY_SETTING_RANGES as Partial<Record<string, NumberRange>>)[key]
-  return range ? Math.min(range.max, Math.max(range.min, value)) : value
 }
 
 function sanitizeBounds(value: unknown): OverlayBounds | null {
@@ -107,7 +102,7 @@ function sanitizeOverlayBody(body: PresetBody, dropUnknown: boolean): number {
   }
 
   if (isRecord(body.overlaySettings)) {
-    corrected += sanitizeSettingGroups(body.overlaySettings, DEFAULTS_BY_ID, clampSetting, dropUnknown)
+    corrected += sanitizeSettingGroups(body.overlaySettings, DEFAULTS_BY_ID, OVERLAY_SETTING_RANGES, dropUnknown)
   } else if (body.overlaySettings !== undefined) {
     delete body.overlaySettings
     corrected++
@@ -195,7 +190,7 @@ export class OverlayPresets {
 
   setSettings(id: OverlayId, patch: Partial<AnyOverlaySettings>): AnyOverlaySettings {
     const clamped = Object.fromEntries(
-      Object.entries(patch).map(([key, value]) => [key, isFiniteNumber(value) ? clampSetting(key, value) : value])
+      Object.entries(patch).map(([key, value]) => [key, isFiniteNumber(value) ? clampSetting(OVERLAY_SETTING_RANGES, key, value) : value])
     )
     const updated = { ...this.settings(id), ...clamped } as AnyOverlaySettings
     const all = this.presets.doc().overlaySettings

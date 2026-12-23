@@ -33,11 +33,9 @@ export const messages = {
     } as Partial<Record<OverlayId, Hint[]>>,
     updateAvailable: (version: string) => `Version ${version} is available`,
     updateAvailableLink: 'View release',
-    positioningHeading: 'Positioning',
     editModeExit: 'Exit edit mode',
     editModeEnter: 'Edit mode',
     editModeLockedHint: 'Edit mode is on. Drag the overlays into place, then exit edit mode to switch simulator or preset',
-    editModeHint: 'In edit mode the overlays are clickable and can be dragged around. Turn it back off afterwards so they stay click-through in the game.',
     versionLabel: (version: string) => `v${version}`,
     colorCorrectionOptions: {
       none: 'Off',
@@ -227,7 +225,6 @@ export const messages = {
   },
   telemetry: {
     speedUnit: 'km/h',
-    rpmLabel: 'RPM',
     gearLabel: 'Gear',
     gearNeutral: 'N',
     gearReverse: 'R',

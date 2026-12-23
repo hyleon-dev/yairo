@@ -63,10 +63,7 @@ const carImages = new CarImages(
   join(app.getPath('documents'), 'iRacing', 'paint')
 )
 const obs = new ObsService({
-  publish: (status) => {
-    const win = windowManager.directorWindow
-    if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_OBS_STATUS, status)
-  },
+  publish: (status) => sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_OBS_STATUS, status),
   settings: () => directorPresets().settings().obs,
   loadConnection: () => configStore.getObs()
 })
@@ -116,8 +113,7 @@ const director = new DirectorService({
   sendReplay: (command) => sim.replay(command),
   focusCamera: (carIdx, groupId) => sim.focusCamera(carIdx, groupId),
   publishEvents: (log) => {
-    const win = windowManager.directorWindow
-    if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_EVENTS, log)
+    sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_EVENTS, log)
     // For the race control graphic.
     overlayServer.broadcast(IPC.DIRECTOR_EVENTS, log)
   }
@@ -191,10 +187,12 @@ async function captureAllOverlayScreenshots(): Promise<void> {
   }).show()
 }
 
+function sendToWindow(win: BrowserWindow | null | undefined, channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
 function broadcastToOverlays(channel: string, payload: unknown): void {
-  for (const win of windowManager.getAllOverlayWindows()) {
-    if (!win.isDestroyed()) win.webContents.send(channel, payload)
-  }
+  for (const win of windowManager.getAllOverlayWindows()) sendToWindow(win, channel, payload)
   // Mirror the same events to clients connected via browser
   // (see overlayServer.ts + useOverlayBridge.ts in the renderer).
   overlayServer.broadcast(channel, payload)
@@ -202,16 +200,13 @@ function broadcastToOverlays(channel: string, payload: unknown): void {
 
 function broadcastToAll(channel: string, payload: unknown): void {
   broadcastToOverlays(channel, payload)
-  if (windowManager.controlWindow && !windowManager.controlWindow.isDestroyed()) {
-    windowManager.controlWindow.webContents.send(channel, payload)
-  }
+  sendToWindow(windowManager.controlWindow, channel, payload)
 }
 
 // Control Center, director window and OBS graphics. Overlay windows don't need it.
 function publishDirectorState(state: DirectorState): void {
-  for (const win of [windowManager.controlWindow, windowManager.directorWindow]) {
-    if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_STATE, state)
-  }
+  sendToWindow(windowManager.controlWindow, IPC.DIRECTOR_STATE, state)
+  sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_STATE, state)
   overlayServer.broadcast(IPC.DIRECTOR_STATE, state)
 }
 
@@ -219,8 +214,7 @@ let latestDirectorStints: DirectorCarStints | null = null
 
 function publishDirectorStints(stints: DirectorCarStints | null): void {
   latestDirectorStints = stints
-  const win = windowManager.directorWindow
-  if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_STINTS, stints)
+  sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_STINTS, stints)
   overlayServer.broadcast(IPC.DIRECTOR_STINTS, stints)
 }
 
@@ -277,8 +271,7 @@ function publishDirectorFrame(frame: DirectorFrame | null, display: DirectorFram
   latestDirectorFrame = frame
   // The manual pit loss is per track.
   if (trackChanged) director.refreshPitWindow()
-  const win = windowManager.directorWindow
-  if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_FRAME, frame)
+  sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_FRAME, frame)
   overlayServer.broadcast(IPC.DIRECTOR_FRAME, display)
 }
 
@@ -294,15 +287,13 @@ function publishConfig(): AppConfig {
 
 function publishPresets(): PresetState {
   const state = presets.state()
-  const control = windowManager.controlWindow
-  if (control && !control.isDestroyed()) control.webContents.send(OVERLAY_PRESET_CHANNELS.UPDATED, state)
+  sendToWindow(windowManager.controlWindow, OVERLAY_PRESET_CHANNELS.UPDATED, state)
   return state
 }
 
 function publishDirectorPresets(): PresetState {
   const state = directorPresets().manager.state()
-  const win = windowManager.directorWindow
-  if (win && !win.isDestroyed()) win.webContents.send(DIRECTOR_PRESET_CHANNELS.UPDATED, state)
+  sendToWindow(windowManager.directorWindow, DIRECTOR_PRESET_CHANNELS.UPDATED, state)
   return state
 }
 
@@ -445,21 +436,7 @@ function registerIpcHandlers(): void {
       (_evt, id: OverlayId, patch: Partial<AnyOverlaySettings>) => {
         const updated = presets.setSettings(id, patch)
         broadcastToOverlays(overlaySettingsChannel(id), updated)
-
-        if (id === 'relative') {
-          const relativeSettings = updated as RelativeOverlaySettings
-          sim.setRelativeWindow(relativeSettings.driversAhead, relativeSettings.driversBehind)
-        }
-
-        if (id === 'standings') {
-          const standingsSettings = updated as StandingsOverlaySettings
-          sim.setStandingsWindow(
-              standingsSettings.driversAhead,
-              standingsSettings.driversBehind,
-              standingsSettings.topCount
-          )
-        }
-
+        sendDriverWindowToSim(id, updated)
         return updated
       }
   )
@@ -757,15 +734,19 @@ function seedOverlaySettings(): void {
     broadcastToAll(overlaySettingsChannel(overlay.id), presets.settings(overlay.id))
   }
 
-  const relativeSettings = presets.settings('relative') as RelativeOverlaySettings
-  sim.setRelativeWindow(relativeSettings.driversAhead, relativeSettings.driversBehind)
+  sendDriverWindowToSim('relative', presets.settings('relative'))
+  sendDriverWindowToSim('standings', presets.settings('standings'))
+}
 
-  const standingsSettings = presets.settings('standings') as StandingsOverlaySettings
-  sim.setStandingsWindow(
-      standingsSettings.driversAhead,
-      standingsSettings.driversBehind,
-      standingsSettings.topCount
-  )
+// The worker only builds the rows that Relative and Standings show.
+function sendDriverWindowToSim(id: OverlayId, settings: AnyOverlaySettings): void {
+  if (id === 'relative') {
+    const {driversAhead, driversBehind} = settings as RelativeOverlaySettings
+    sim.setRelativeWindow(driversAhead, driversBehind)
+  } else if (id === 'standings') {
+    const {driversAhead, driversBehind, topCount} = settings as StandingsOverlaySettings
+    sim.setStandingsWindow(driversAhead, driversBehind, topCount)
+  }
 }
 
 function registerSimEvents(): void {
@@ -909,16 +890,12 @@ app.whenReady().then(() => {
   // Non-blocking: only updates the banner once/if the GitHub API responds.
   checkForUpdate(app.getVersion()).then((status) => {
     updateStatus = status
-    if (windowManager.controlWindow && !windowManager.controlWindow.isDestroyed()) {
-      windowManager.controlWindow.webContents.send(IPC.UPDATE_STATUS, updateStatus)
-    }
+    sendToWindow(windowManager.controlWindow, IPC.UPDATE_STATUS, updateStatus)
   })
 
   fetchNews(app.getVersion(), configStore.getSeenNewsIds()).then((entries) => {
     news = entries
-    if (windowManager.controlWindow && !windowManager.controlWindow.isDestroyed()) {
-      windowManager.controlWindow.webContents.send(IPC.NEWS, news)
-    }
+    sendToWindow(windowManager.controlWindow, IPC.NEWS, news)
   })
 
   app.on('activate', () => {

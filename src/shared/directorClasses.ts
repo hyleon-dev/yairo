@@ -4,10 +4,7 @@ import {
   type DirectorClassConfig,
   type DirectorFrame
 } from './director'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isRecord } from './utils'
 
 // Keeps only valid entries. Names are not trimmed here, so typing a space in the window is not lost.
 export function sanitizeClassConfig(value: unknown): DirectorClassConfig {

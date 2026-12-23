@@ -1,6 +1,7 @@
 import type { DirectorSession } from '../../../shared/director'
 import { formatClock } from '../../../shared/directorFormat'
 import { messages } from '../../../shared/messages'
+import { clamp01 } from '../../../shared/utils'
 
 const m = messages.broadcast
 
@@ -35,10 +36,6 @@ export interface RaceClock {
   sub: string | null
   // 0..1, null without a known length.
   progress: number | null
-}
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value))
 }
 
 function hoursText(sec: number): string {

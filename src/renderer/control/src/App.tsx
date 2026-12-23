@@ -12,12 +12,7 @@ import {
   type SimulatorId,
   type UpdateStatus
 } from '../../../shared/types'
-import { hexToRgbTriplet } from '../../../shared/color'
-import {
-  COLOR_CORRECTION_FILTER_SVG_ID,
-  COLOR_CORRECTION_FILTER_SVG_MARKUP,
-  colorCorrectionFilterId
-} from '../../../shared/colorCorrectionFilters'
+import { applyAccentColor, applyColorCorrectionMode } from '../../overlay/src/documentTheme'
 import { messages } from '../../../shared/messages'
 import { OverlaySettingsPanel } from './OverlaySettingsPanel'
 import { OverlayPreview } from './OverlayPreview'
@@ -34,19 +29,6 @@ import { Camera, Check, Link, X } from 'lucide-react'
 const m = messages.control
 const mNews = messages.news
 const mPresets = messages.presets
-
-// Applies an accent color live to this window's CSS variables.
-function previewAccentColor(hex: string): void {
-  document.documentElement.style.setProperty('--color-accent', hex)
-  document.documentElement.style.setProperty('--color-accent-rgb', hexToRgbTriplet(hex))
-}
-
-function applyColorCorrectionMode(mode: ColorCorrectionMode): void {
-  if (!document.getElementById(COLOR_CORRECTION_FILTER_SVG_ID)) {
-    document.body.insertAdjacentHTML('beforeend', COLOR_CORRECTION_FILTER_SVG_MARKUP)
-  }
-  document.documentElement.style.filter = mode === 'none' ? '' : `url(#${colorCorrectionFilterId(mode)})`
-}
 
 type NewsModalState = { entries: NewsEntry[]; startup: boolean }
 type Feedback = { id: OverlayId; kind: 'copied' | 'saved' | 'failed' }
@@ -117,7 +99,7 @@ export default function App() {
 
   useEffect(() => {
     if (!config) return
-    previewAccentColor(config.accentColor)
+    applyAccentColor(config.accentColor)
   }, [config?.accentColor])
 
   useEffect(() => {
@@ -162,7 +144,7 @@ export default function App() {
   }
 
   const handleAccentColorChange = (hex: string) => {
-    previewAccentColor(hex)
+    applyAccentColor(hex)
     window.overlayApi.setAccentColor(hex)
   }
 

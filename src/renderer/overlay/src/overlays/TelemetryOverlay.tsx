@@ -1,5 +1,6 @@
 import type { TelemetryData, TelemetryOverlaySettings } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
+import { clamp01 } from '../../../../shared/utils'
 import { HintLed } from '../overlay-elements'
 import './TelemetryOverlay.css'
 
@@ -10,10 +11,6 @@ const REV_LED_ZONE_SIZE = REV_LED_COUNT / 3 // 4 LEDs each for green/yellow/red
 
 function fmtRPM(rpm: number) {
   return rpm == -1 ? '0' : `${Math.round(rpm)}`
-}
-
-function clamp01(v: number): number {
-  return Math.min(1, Math.max(0, v))
 }
 
 type RevLedStage = 'normal' | 'last' | 'blink'

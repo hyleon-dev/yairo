@@ -1,6 +1,7 @@
 import type { DirectorCar, DirectorCarLaps, DirectorLap } from '../../../../shared/director'
 import { formatLapTime } from '../../../../shared/directorFormat'
 import { messages } from '../../../../shared/messages'
+import { clamp01 } from '../../../../shared/utils'
 import { stagger } from '../anim'
 
 const m = messages.broadcast
@@ -34,7 +35,7 @@ interface BarProps {
 function Bar({ lap, min, max, side }: BarProps) {
   if (!lap) return <span className="bc-laps-bar-wrap" />
   // Longer bar = faster lap. Pit laps get the shortest bar.
-  const share = max > min ? Math.min(1, Math.max(0, (max - lap.time) / (max - min))) : 1
+  const share = max > min ? clamp01((max - lap.time) / (max - min)) : 1
   return (
     <span className="bc-laps-bar-wrap">
       <span className={`bc-laps-bar ${side}`} style={{ transform: `scaleX(${0.3 + 0.7 * share})` }} />

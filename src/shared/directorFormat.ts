@@ -1,5 +1,6 @@
 import type { DirectorCar, DirectorCarStints, DirectorEnergy, DirectorEvent, DirectorEventCar, DirectorFrame, DirectorStint } from './director'
 import { FLAG_BITS, SIM_FEATURES, SIMULATOR_IDS, type SimulatorId } from './types'
+import { clamp } from './utils'
 
 // Time formats shared by the director window and the broadcast graphics.
 
@@ -11,14 +12,13 @@ export function formatLapTime(sec: number): string {
   return minutes > 0 ? `${minutes}:${rest}` : rest
 }
 
-// "+1.234", or "+1 LAP" / "+2 LAPS" when lapped. Empty for no value.
+// "+1.234", or "+1 lap" / "+2 laps" when lapped. Empty for no value.
 // `ahead`: the gap to a car in front, seen from the car behind, e.g. "-1.234".
 export function formatGap(sec: number | null, lapsDown: number, ahead = false): string {
   const sign = ahead ? '-' : '+'
   if (lapsDown > 0) return `${sign}${lapsDown} ${lapsDown === 1 ? 'lap' : 'laps'}`
   if (sec === null || !Number.isFinite(sec)) return ''
-  if (ahead) return `${sec >= 0 ? '-' : '+'}${Math.abs(sec).toFixed(3)}`
-  return `${sec < 0 ? '-' : '+'}${Math.abs(sec).toFixed(3)}`
+  return ahead ? `${sec >= 0 ? '-' : '+'}${Math.abs(sec).toFixed(3)}` : formatDelta(sec)
 }
 
 export type FlagKind = 'checkered' | 'red' | 'caution' | 'yellow' | 'white' | 'green'
@@ -96,7 +96,7 @@ export function canReplay(event: DirectorEvent, frame: DirectorFrame | null): bo
 
 // Track third 1..3 as rough location. The sims give no sector or corner names.
 export function trackThird(lapDistPct: number): number {
-  return Math.min(3, Math.max(1, Math.floor(lapDistPct * 3) + 1))
+  return clamp(Math.floor(lapDistPct * 3) + 1, 1, 3)
 }
 
 export function involvedCarsOf(event: Pick<DirectorEvent, 'involvedCars' | 'car'>): DirectorEventCar[] {

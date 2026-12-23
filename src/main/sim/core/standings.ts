@@ -1,7 +1,8 @@
 import { manufacturerLogoKey } from '../../manufacturerLogos'
 import { estimateIratingChanges } from '../../iratingCalculator'
 import type { DriverStanding, StandingsClass, StandingsData } from '../../../shared/types'
-import type { SimSnapshot } from '../snapshot'
+import { groupBy } from '../../../shared/utils'
+import type { SimCar, SimSnapshot } from '../snapshot'
 import { displayDriverName } from './driverNames'
 import { estimateRaceLapsRemaining } from './fuel'
 import { avgLapTimeSec, stintLaps } from './tracking'
@@ -50,19 +51,32 @@ interface StandingsRow {
   lastLapTime: number
 }
 
+// Live values, or the official session results when the sim has none (e.g. a driver left the server).
+export function withFallbacks(car: SimCar): {
+  position: number
+  lapsCompleted: number
+  bestLapTime: number
+  lastLapTime: number
+  gapToLeaderSec: number
+} {
+  const official = car.official
+  return {
+    position: car.position > 0 ? car.position : (official?.position ?? 0),
+    lapsCompleted: car.lapsCompleted > 0 ? car.lapsCompleted : (official?.lapsCompleted ?? car.lapsCompleted),
+    bestLapTime: car.bestLapTime > 0 ? car.bestLapTime : (official?.bestLapTime ?? car.bestLapTime),
+    lastLapTime: car.lastLapTime > 0 ? car.lastLapTime : (official?.lastLapTime ?? car.lastLapTime),
+    // iRacing sends -1 to spectators. Then the gap from the last line crossing.
+    gapToLeaderSec: car.gapToLeaderSec >= 0 ? car.gapToLeaderSec : (official?.gapToLeaderSec ?? -1)
+  }
+}
+
 function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
   const rows: StandingsRow[] = snap.cars.map((car) => {
-    const official = car.official
-    const hasLivePosition = car.position > 0
-    const position = hasLivePosition ? car.position : (official?.position ?? 0)
-    const lapsCompleted = car.lapsCompleted > 0 ? car.lapsCompleted : (official?.lapsCompleted ?? car.lapsCompleted)
-    const bestLapTime = car.bestLapTime > 0 ? car.bestLapTime : (official?.bestLapTime ?? car.bestLapTime)
-    const lastLapTime = car.lastLapTime > 0 ? car.lastLapTime : (official?.lastLapTime ?? car.lastLapTime)
-
+    const { position, lapsCompleted, bestLapTime, lastLapTime, gapToLeaderSec } = withFallbacks(car)
     return {
       carIdx: car.carIdx,
       position,
-      hasLivePosition,
+      hasLivePosition: car.position > 0,
       carNumber: car.carNumber,
       displayName: displayDriverName(
         car.carIdx,
@@ -72,8 +86,7 @@ function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
       lapsCompleted,
       stintLaps: stintLaps(car.carIdx, lapsCompleted),
       lapDistPct: car.lapDistPct,
-      // iRacing sends -1 to spectators. Then the gap from the last line crossing.
-      gapToLeaderSec: car.gapToLeaderSec >= 0 ? car.gapToLeaderSec : (official?.gapToLeaderSec ?? -1),
+      gapToLeaderSec,
       bestLapTime,
       isPlayer: car.carIdx === snap.focusCarIdx,
       classId: car.classId,
@@ -94,12 +107,7 @@ function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
   const isRace = isRaceSession(snap)
 
   // Position, gap, and ranking order must all be computed per class for multiclass races.
-  const rowsByClass = new Map<number, StandingsRow[]>()
-  for (const row of rows) {
-    const list = rowsByClass.get(row.classId)
-    if (list) list.push(row)
-    else rowsByClass.set(row.classId, [row])
-  }
+  const rowsByClass = groupBy(rows, (row) => row.classId)
 
   return Array.from(rowsByClass.entries()).map(([classId, classRows]) => {
     const drivers = isRace ? withClassGaps(buildRacePositions(classRows)) : buildTimeRanking(classRows)
@@ -248,30 +256,9 @@ function buildRacePositions(rows: StandingsRow[]): DriverStanding[] {
   const leader = sorted[0]
   const leaderProgress = (leader?.lapsCompleted ?? 0) + (leader?.lapDistPct ?? 0)
 
-  return sorted.map((row, index) => ({
-    carIdx: row.carIdx,
-    position: index + 1,
-    carNumber: row.carNumber,
-    driverName: row.displayName,
-    lapsCompleted: row.lapsCompleted,
-    stintLaps: row.stintLaps,
-    gapToLeaderSec: row.gapToLeaderSec,
-    bestLapTime: row.bestLapTime,
-    isClassFastestLap: false,
-    isPlayer: row.isPlayer,
-    iRating: row.iRating,
-    iRatingChange: null, // filled in by computeRankedClasses() once class order is known
-    licString: row.licString,
-    licColorHex: row.licColorHex,
-    classColorHex: row.classColorHex,
-    avgLapTimeSec: row.avgLapTimeSec,
-    flagIsoCode: row.flagIsoCode,
-    manufacturerLogoKey: row.manufacturerLogoKey,
-    pitStops: row.pitStops,
-    penalties: row.penalties,
-    lastLapTime: row.lastLapTime,
-    lapsDown: Math.max(0, Math.floor(leaderProgress - (row.lapsCompleted + row.lapDistPct)))
-  }))
+  return sorted.map((row, index) =>
+    toStanding(row, index + 1, row.gapToLeaderSec, Math.max(0, Math.floor(leaderProgress - (row.lapsCompleted + row.lapDistPct))))
+  )
 }
 
 // Practice/Qualifying/Testing: rank = fastest lap time (matching how iRacing
@@ -289,19 +276,27 @@ function buildTimeRanking(rows: StandingsRow[]): DriverStanding[] {
   // Outside a race, "gap" is drivers' best time's deficit to this fastest time.
   const fastestTime = sorted[0]?.bestLapTime ?? -1
 
-  return sorted.map((row, index) => ({
+  // "Laps down" only applies to races.
+  return sorted.map((row, index) =>
+    toStanding(row, index + 1, fastestTime > 0 && row.bestLapTime > 0 ? row.bestLapTime - fastestTime : 0, 0)
+  )
+}
+
+// isClassFastestLap and iRatingChange are filled in by computeRankedClasses() once the class order is known.
+function toStanding(row: StandingsRow, position: number, gapToLeaderSec: number, lapsDown: number): DriverStanding {
+  return {
     carIdx: row.carIdx,
-    position: index + 1,
+    position,
     carNumber: row.carNumber,
     driverName: row.displayName,
     lapsCompleted: row.lapsCompleted,
     stintLaps: row.stintLaps,
-    gapToLeaderSec: fastestTime > 0 && row.bestLapTime > 0 ? row.bestLapTime - fastestTime : 0,
+    gapToLeaderSec,
     bestLapTime: row.bestLapTime,
     isClassFastestLap: false,
     isPlayer: row.isPlayer,
     iRating: row.iRating,
-    iRatingChange: null, // filled in by computeRankedClasses() once class order is known
+    iRatingChange: null,
     licString: row.licString,
     licColorHex: row.licColorHex,
     classColorHex: row.classColorHex,
@@ -311,8 +306,8 @@ function buildTimeRanking(rows: StandingsRow[]): DriverStanding[] {
     pitStops: row.pitStops,
     penalties: row.penalties,
     lastLapTime: row.lastLapTime,
-    lapsDown: 0 // "laps down" only applies to races, not time-ranked sessions
-  }))
+    lapsDown
+  }
 }
 
 // If the player isn't IN this class (driving/watching a different one), show only the top drivers.

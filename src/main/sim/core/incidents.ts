@@ -1,5 +1,6 @@
 import type { TrackSurfaceStatus } from '../../../shared/types'
 import type { DirectorIncident } from '../../../shared/director'
+import { median } from '../../../shared/utils'
 import type { TimingLoops } from './timingLoops'
 
 // Detects slow, stopped and off-track cars from their movement. The local SDK reports no incidents
@@ -32,12 +33,6 @@ interface CarState {
   offTrackSince: number | null
   incident: DirectorIncident | null
   cooldownUntil: number
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
 export class IncidentWatch {

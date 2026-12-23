@@ -1,9 +1,10 @@
 import type { DirectorPace, DirectorPaceCar, PaceMark } from '../../../shared/director'
+import { groupBy } from '../../../shared/utils'
 
 // irsdk_PaceFlags.
-const PACE_FLAG_END_OF_LINE = 0x01
-const PACE_FLAG_FREE_PASS = 0x02
-const PACE_FLAG_WAVED_AROUND = 0x04
+export const PACE_FLAG_END_OF_LINE = 0x01
+export const PACE_FLAG_FREE_PASS = 0x02
+export const PACE_FLAG_WAVED_AROUND = 0x04
 
 export interface PaceSample {
   carIdx: number
@@ -25,8 +26,7 @@ function paceMark(flags: number): PaceMark | null {
 export function buildPace(samples: PaceSample[], restart: boolean): DirectorPace | null {
   const lined = samples.filter((car) => car.row >= 0 && car.line >= 0)
   if (lined.length === 0) return null
-  const lines = new Map<number, PaceSample[]>()
-  for (const car of lined) lines.set(car.line, [...(lines.get(car.line) ?? []), car])
+  const lines = groupBy(lined, (car) => car.line)
   const cars: DirectorPaceCar[] = [...lines.values()]
     .flatMap((line) =>
       line

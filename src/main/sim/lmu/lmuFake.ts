@@ -2,6 +2,7 @@ import type { TrackShape } from '../../../shared/types'
 import type { SimSnapshot, SimSource } from '../snapshot'
 import type { LmuFrame, LmuTelemetry, LmuVehicleScoring } from './lmuParse'
 import { buildTrackShape } from './lmuRest'
+import { sleepSync } from '../../../shared/utils'
 import { buildSnapshot, GreenFlagTimer, type LmuRestData, type NationalityLookup, type StandingsLookup } from './lmuSource'
 
 // Simulated LMU race for local dev without LMU running ("npm run dev:mock").
@@ -163,7 +164,6 @@ const fakeStandings = (cars: FakeCar[]): StandingsLookup => ({
   teamName: (slotId) => cars.find((c) => c.id === slotId)?.vehicleName.replace(/ #\d+$/, '')
 })
 
-const sleepArray = new Int32Array(new SharedArrayBuffer(4))
 
 export class FakeLmuSource implements SimSource {
   readonly name = 'lmu'
@@ -201,7 +201,7 @@ export class FakeLmuSource implements SimSource {
 
   waitForFrame(): boolean {
     const remaining = FRAME_MS - (Date.now() - this.lastTickAt)
-    if (remaining > 0) Atomics.wait(sleepArray, 0, 0, remaining)
+    sleepSync(remaining)
     const now = Date.now()
     this.advance((now - this.lastTickAt) / 1000)
     this.lastTickAt = now
