@@ -29,6 +29,7 @@ body.overlay-window #root {
   align-items: center;
   justify-content: center;
   color: #fff;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Never let flex parent compress this, otherwise useReportContentSize() would measure
@@ -53,8 +54,12 @@ an already-squeezed size that's too small instead of actually needed one. */
 .edit-label {
   position: absolute;
   top: 4px;
-  left: 6px;
-  font-size: var(--font-caption);
+  left: 8px;
+  font-size: var(--font-body-sm);
   color: var(--color-primary);
   -webkit-app-region: no-drag;
+}
+
+.overlay-spacer {
+  flex-grow: 1;
 }

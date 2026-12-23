@@ -51,12 +51,14 @@ export class WindowManager {
   ): BrowserWindow {
     const MIN_CONTROL_WINDOW_WIDTH = 660
     const MIN_CONTROL_WINDOW_HEIGHT = 640
+    const DEFAULT_CONTROL_WINDOW_WIDTH = 960
+    const DEFAULT_CONTROL_WINDOW_HEIGHT = 760
 
     const win = new BrowserWindow({
       x: bounds?.x,
       y: bounds?.y,
-      width: Math.max(bounds?.width ?? MIN_CONTROL_WINDOW_WIDTH),
-      height: Math.max(bounds?.height ?? MIN_CONTROL_WINDOW_HEIGHT),
+      width: bounds?.width ?? DEFAULT_CONTROL_WINDOW_WIDTH,
+      height: bounds?.height ?? DEFAULT_CONTROL_WINDOW_HEIGHT,
       minWidth: MIN_CONTROL_WINDOW_WIDTH,
       minHeight: MIN_CONTROL_WINDOW_HEIGHT,
       title: 'iRacing Overlay - Control Center',

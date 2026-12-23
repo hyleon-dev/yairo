@@ -39,6 +39,7 @@ dump_iracing.json
 dump_iracing_raw*.bin
 dump_lmu.json
 lmu-recordings/
+iracing-recordings/
 lmu-swagger.json
 media/*/
 

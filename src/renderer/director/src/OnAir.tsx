@@ -27,6 +27,7 @@ import {
 } from '../../../shared/director'
 import { SizeCalculator, scaledSize } from './SizeCalculator'
 import { messages } from '../../../shared/messages'
+import { InfoHint } from '../../control/src/Elements'
 
 const m = messages.director
 
@@ -60,6 +61,8 @@ function Segmented<T extends string>({ values, value, icons, labels, groupLabel,
             key={entry}
             type="button"
             title={labels[entry]}
+            aria-label={labels[entry]}
+            aria-pressed={entry === value}
             className={entry === value ? 'selected' : undefined}
             onClick={() => onChange(entry)}
           >
@@ -75,12 +78,47 @@ function graphicUrl(id: BroadcastGraphicId): string {
   return `http://127.0.0.1:${OVERLAY_SERVER_PORT}${broadcastGraphicPath(id)}`
 }
 
-interface GraphicsGridProps {
+interface OnAirListProps {
   state: DirectorState
-  settings: DirectorSettings | null
 }
 
-export function GraphicsGrid({ state, settings }: GraphicsGridProps) {
+// Tally list: one switch per graphic, the only red in the window means "on air".
+export function OnAirList({ state }: OnAirListProps) {
+  const api = window.overlayApi
+  const count = BROADCAST_GRAPHICS.filter((graphic) => state.onAir[graphic.id]).length
+  return (
+    <section className="director-rail" aria-label={m.onAirHeading}>
+      <div className="director-rail-head">
+        <h2>{m.onAirHeading}</h2>
+        <InfoHint text={m.onAirHint} />
+        <span className={`director-rail-count${count > 0 ? ' live' : ''}`}>{m.onAirCount(count)}</span>
+      </div>
+      <ul className="director-rail-list">
+        {BROADCAST_GRAPHICS.map((graphic) => {
+          const onAir = state.onAir[graphic.id]
+          return (
+            <li key={graphic.id}>
+              <button
+                type="button"
+                className={`director-tally${onAir ? ' on-air' : ''}`}
+                aria-pressed={onAir}
+                title={onAir ? m.onAir : m.off}
+                disabled={!state.active}
+                onClick={() => api.director.setGraphicOnAir(graphic.id, !onAir)}
+              >
+                <span className="director-tally-dot" />
+                <span className="director-tally-name">{graphic.name}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+// OBS source per graphic: size, size calculator, URL and alignment.
+export function GraphicSources({ settings }: { settings: DirectorSettings | null }) {
   const api = window.overlayApi
   const [copiedId, setCopiedId] = useState<BroadcastGraphicId | null>(null)
 
@@ -91,59 +129,29 @@ export function GraphicsGrid({ state, settings }: GraphicsGridProps) {
   }
 
   return (
-    <div className="director-graphics">
+    <ul className="director-sources">
       {BROADCAST_GRAPHICS.map((graphic) => {
-        const onAir = state.onAir[graphic.id]
         const align = graphicAlign(settings, graphic.id)
         const url = graphicUrl(graphic.id)
         const percent = settings?.sourceScale[sourceScaleKey(graphic.id, 'graphic')] ?? 100
         return (
-          <div key={graphic.id} className={`director-graphic ${onAir ? 'on-air' : ''}`}>
-            <div className="director-graphic-top">
-              <span className="director-graphic-name">{graphic.name}</span>
-              <button
-                type="button"
-                className={`director-air-btn ${onAir ? 'on-air' : ''}`}
-                disabled={!state.active}
-                onClick={() => api.director.setGraphicOnAir(graphic.id, !onAir)}
-              >
-                {onAir ? m.onAir : m.off}
-              </button>
-            </div>
-            <div className="director-graphic-source">
+          <li key={graphic.id} className="director-source">
+            <span className="director-source-name">
+              {graphic.name}
               <span className="director-graphic-size" title={m.sizeHint}>
                 {scaledSize(graphic.width, graphic.height, percent)}
-                {percent !== 100 && <small> ({percent} %)</small>}
+                {percent !== 100 && ` (${percent} %)`}
               </span>
-              <SizeCalculator
-                name={graphic.name}
-                width={graphic.width}
-                height={graphic.height}
-                percent={percent}
-                onPercent={(value) => api.director.setSettings('sourceScale', { [sourceScaleKey(graphic.id, 'graphic')]: value })}
-              />
-              <button
-                type="button"
-                className="overlay-in-line-button"
-                title={`${m.copyUrl}: ${url}`}
-                onClick={() => copyUrl(graphic.id)}
-              >
-                {copiedId === graphic.id ? <Check style={{ color: 'var(--color-success)' }} /> : <Link />}
-              </button>
-            </div>
+            </span>
             {settings && (
-              <div className="director-graphic-options">
+              <>
                 <Segmented
                   values={ALIGN_X}
                   value={align.x}
                   icons={ALIGN_X_ICONS}
                   labels={m.alignXOptions}
                   groupLabel={m.alignX}
-                  onChange={(value) =>
-                    api.director.setSettings('align', {
-                      [alignKeys(graphic.id).x]: value
-                    })
-                  }
+                  onChange={(value) => api.director.setSettings('align', { [alignKeys(graphic.id).x]: value })}
                 />
                 <Segmented
                   values={ALIGN_Y}
@@ -151,17 +159,29 @@ export function GraphicsGrid({ state, settings }: GraphicsGridProps) {
                   icons={ALIGN_Y_ICONS}
                   labels={m.alignYOptions}
                   groupLabel={m.alignY}
-                  onChange={(value) =>
-                    api.director.setSettings('align', {
-                      [alignKeys(graphic.id).y]: value
-                    })
-                  }
+                  onChange={(value) => api.director.setSettings('align', { [alignKeys(graphic.id).y]: value })}
                 />
-              </div>
+              </>
             )}
-          </div>
+            <SizeCalculator
+              name={graphic.name}
+              width={graphic.width}
+              height={graphic.height}
+              percent={percent}
+              onPercent={(value) => api.director.setSettings('sourceScale', { [sourceScaleKey(graphic.id, 'graphic')]: value })}
+            />
+            <button
+              type="button"
+              className="overlay-in-line-button"
+              title={`${m.copyUrl}: ${url}`}
+              aria-label={m.copyUrl}
+              onClick={() => copyUrl(graphic.id)}
+            >
+              {copiedId === graphic.id ? <Check /> : <Link />}
+            </button>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }

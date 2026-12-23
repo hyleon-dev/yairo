@@ -12,7 +12,11 @@ export interface LmuScoringInfo {
   trackName: string
   session: number
   currentET: number
+  // "-none-" offline.
+  serverName: string
   sessionTimeRemaining: number
+  // Seconds since midnight, runs with the session time (recordings 27.11.2026).
+  timeOfDay: number
   trackLimitsStepsPerPoint: number
   trackLimitsStepsPerPenalty: number
   maxLaps: number
@@ -84,6 +88,7 @@ export interface LmuTelemetry {
   vehicleModel: string
   vehicleClass: number // IP_VehicleClass
   frontTireCompoundIndex: number
+  frontTireCompoundName: string
   overheating: boolean
   partsDetached: boolean // any part except wheels
   dentSeverity: number[] // 8 zones around the car, 0 none, 1 some, 2 more
@@ -116,7 +121,9 @@ function parseScoringInfo(buf: Buffer): LmuScoringInfo {
     trackName: str(buf, b + s.mTrackName, 64),
     session: buf.readInt32LE(b + s.mSession),
     currentET: buf.readDoubleLE(b + s.mCurrentET),
+    serverName: str(buf, b + s.mServerName, 32),
     sessionTimeRemaining: buf.readFloatLE(b + s.mSessionTimeRemaining),
+    timeOfDay: buf.readFloatLE(b + s.mTimeOfDay),
     trackLimitsStepsPerPoint: buf.readUInt8(b + s.mTrackLimitsStepsPerPoint),
     trackLimitsStepsPerPenalty: buf.readUInt8(b + s.mTrackLimitsStepsPerPenalty),
     maxLaps: buf.readInt32LE(b + s.mMaxLaps),
@@ -197,6 +204,7 @@ function parseTelemetry(buf: Buffer, idx: number): LmuTelemetry {
     vehicleModel: str(buf, b + t.mVehicleModel, 30),
     vehicleClass: buf.readUInt8(b + t.mVehicleClass),
     frontTireCompoundIndex: buf.readUInt8(b + t.mFrontTireCompoundIndex),
+    frontTireCompoundName: str(buf, b + t.mFrontTireCompoundName, 18),
     overheating: buf.readUInt8(b + t.mOverheating) !== 0,
     partsDetached: buf.readUInt8(b + t.mDetached) !== 0,
     dentSeverity: Array.from({ length: 8 }, (_, i) => buf.readUInt8(b + t.mDentSeverity + i)),

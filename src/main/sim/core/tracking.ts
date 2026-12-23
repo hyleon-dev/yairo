@@ -1,21 +1,19 @@
 import type { DriverLapCompletedEvent } from '../../../shared/types'
+import { SessionWatch } from '../../../shared/sessionWatch'
 import type { SimSnapshot } from '../snapshot'
 
 const lastLapsCompletedByCarIdx = new Map<number, number>()
 
 // Sum/count of every lap time recorded this session, keyed by driverId.
 const lapTimeStatsByDriverId = new Map<number, { sum: number; count: number }>()
-let lastLapStatsSessionNum: number | null = null
+const lapStatsSession = new SessionWatch()
 
 export function checkLapCompletions(snap: SimSnapshot): DriverLapCompletedEvent[] {
-  const { sessionNum, sessionType, trackId, trackName } = snap.session
+  const { sessionKey, sessionTimeSec, sessionType, trackId, trackName } = snap.session
 
   // Average lap time is scoped to the current session only. For example,
   // switching from Qualify to Race must not carry qualifying laps into the race average.
-  if (lastLapStatsSessionNum !== null && sessionNum !== lastLapStatsSessionNum) {
-    lapTimeStatsByDriverId.clear()
-  }
-  lastLapStatsSessionNum = sessionNum
+  if (lapStatsSession.changed(sessionKey, sessionTimeSec, snap.isReplay === true)) lapTimeStatsByDriverId.clear()
 
   const events: DriverLapCompletedEvent[] = []
 
@@ -67,16 +65,12 @@ export function avgLapTimeSec(driverId: number | undefined): number {
 // frozen after leaving pits and marks the start of the current stint.
 // No entry this session means the stint counts from session start.
 const lastPitLapByCarIdx = new Map<number, number>()
-let lastStintSessionNum: number | null = null
+const stintSession = new SessionWatch()
 
 export function updateStintTracking(snap: SimSnapshot): void {
-  const { sessionNum } = snap.session
-
-  // reset on new session
-  if (lastStintSessionNum !== null && sessionNum !== lastStintSessionNum) {
+  if (stintSession.changed(snap.session.sessionKey, snap.session.sessionTimeSec, snap.isReplay === true)) {
     lastPitLapByCarIdx.clear()
   }
-  lastStintSessionNum = sessionNum
 
   for (const car of snap.cars) {
     if (car.isLive && car.surface === 'in-pit-stall') {
@@ -87,4 +81,27 @@ export function updateStintTracking(snap: SimSnapshot): void {
 
 export function stintLaps(carIdx: number, lapsCompleted: number): number {
   return Math.max(0, lapsCompleted - (lastPitLapByCarIdx.get(carIdx) ?? 0))
+}
+
+export interface LapStatsState {
+  lapTimeStats: [driverId: number, stats: { sum: number; count: number }][]
+  lastPitLaps: [carIdx: number, lap: number][]
+}
+
+export function exportLapStats(): LapStatsState {
+  return {
+    lapTimeStats: [...lapTimeStatsByDriverId].map(([driverId, stats]) => [driverId, { ...stats }]),
+    lastPitLaps: [...lastPitLapByCarIdx]
+  }
+}
+
+// keepCar is false for a car slot that now holds another car.
+export function importLapStats(state: LapStatsState, keepCar: (carIdx: number) => boolean): void {
+  for (const [driverId, stats] of state.lapTimeStats) lapTimeStatsByDriverId.set(driverId, { ...stats })
+  for (const [carIdx, lap] of state.lastPitLaps) if (keepCar(carIdx)) lastPitLapByCarIdx.set(carIdx, lap)
+}
+
+export function resetLapStats(): void {
+  lapTimeStatsByDriverId.clear()
+  lastPitLapByCarIdx.clear()
 }

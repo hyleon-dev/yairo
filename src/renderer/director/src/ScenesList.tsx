@@ -28,42 +28,41 @@ export function ScenesList({ settings }: { settings: DirectorSettings | null }) 
   }
 
   return (
-    <div className="director-graphics">
+    <ul className="director-sources">
       {BROADCAST_SCENES.map((scene) => {
         const url = sceneUrl(scene.id)
         const key = sourceScaleKey(scene.id, 'scene')
         const percent = settings?.sourceScale[key] ?? 100
         const { width, height } = BROADCAST_SCENE_SIZE
         return (
-          <div key={scene.id} className="director-graphic">
-            <div className="director-graphic-top">
-              <span className="director-graphic-name">{scene.name}</span>
-            </div>
-            <div className="director-graphic-source">
+          <li key={scene.id} className="director-source director-source-scene">
+            <span className="director-source-name">
+              {scene.name}
               <span className="director-graphic-size" title={m.sizeHint}>
                 {scaledSize(width, height, percent)}
-                {percent !== 100 && <small> ({percent} %)</small>}
+                {percent !== 100 && ` (${percent} %)`}
               </span>
-              <SizeCalculator
-                name={scene.name}
-                width={width}
-                height={height}
-                percent={percent}
-                onPercent={(value) => window.overlayApi.director.setSettings('sourceScale', { [key]: value })}
-              />
-              <button
-                type="button"
-                className="overlay-in-line-button"
-                title={`${m.copyUrl}: ${url}`}
-                onClick={() => copyUrl(scene.id)}
-              >
-                {copiedId === scene.id ? <Check style={{ color: 'var(--color-success)' }} /> : <Link />}
-              </button>
-            </div>
-            <div className="director-scene-desc">{scene.description}</div>
-          </div>
+              <small>{scene.description}</small>
+            </span>
+            <SizeCalculator
+              name={scene.name}
+              width={width}
+              height={height}
+              percent={percent}
+              onPercent={(value) => window.overlayApi.director.setSettings('sourceScale', { [key]: value })}
+            />
+            <button
+              type="button"
+              className="overlay-in-line-button"
+              title={`${m.copyUrl}: ${url}`}
+              aria-label={m.copyUrl}
+              onClick={() => copyUrl(scene.id)}
+            >
+              {copiedId === scene.id ? <Check /> : <Link />}
+            </button>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }

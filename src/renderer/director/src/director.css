@@ -1,126 +1,377 @@
-/* TV director window. Builds on the Control Center styles (buttons, dropdowns, modals). */
+/* TV director window. Tokens, buttons, dropdowns and modals come from control/src/ui-base.css.
+   Red (--ui-on-air) only means "on air": tally list, camera car, OBS live. */
 
-.director-window .app-content {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
+body.director-window {
+  --director-lost: #e07a5f;
+  --director-best: #b07cf0;
+}
+
+.director-app {
+  height: 100%;
 }
 
 /* --- top bar ------------------------------------------------------------------- */
 
 .director-topbar {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-  margin: 0;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-line);
 }
 
 .director-topbar-preset {
   flex: 1;
-  min-width: 320px;
+  min-width: 200px;
 }
 
 .director-overlays-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  height: 32px;
+  border-color: var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-weight: 400;
 }
 
-.director-overlays-btn svg {
-  width: 16px;
-  height: 16px;
+.director-overlays-btn:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
 }
 
-/* --- layout -------------------------------------------------------------------- */
+.director-camera-hold,
+.director-replay-live {
+  font-variant-numeric: tabular-nums;
+}
 
-.director-layout {
+.director-camera-hold.active {
+  border-color: var(--ui-text-2);
+  background: var(--ui-surface-hover);
+}
+
+.director-replay-live {
+  border-color: rgba(217, 164, 65, 0.5);
+  color: var(--ui-warn);
+}
+
+/* Result scene waiting for a click after the flag. */
+.director-obs-result {
+  border-color: var(--ui-text-2);
+}
+
+.director-banners {
+  flex-shrink: 0;
+  padding: 12px 16px 0;
+}
+
+/* --- three panes: on air, tabs, drivers ---------------------------------------- */
+
+.director-body {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(380px, 2fr);
-  gap: 14px;
-  align-items: start;
+  flex: 1;
+  grid-template-columns: 184px 460px minmax(0, 1fr);
+  min-height: 0;
 }
 
-.director-column {
+.director-rail,
+.director-drivers-panel,
+.director-side {
+  min-height: 0;
+}
+
+.director-rail {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-width: 0;
+  gap: 8px;
+  padding: 12px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-line);
 }
 
-/* Two small panels side by side, stacked when the column gets narrow. */
-.director-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px;
-  align-items: start;
+.director-rail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
 }
 
-@media (max-width: 1100px) {
-  .director-layout {
-    grid-template-columns: minmax(0, 1fr);
+.director-rail-count {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.director-rail-count.live {
+  color: var(--ui-text-2);
+}
+
+.director-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.director-tally {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ui-text-2);
+  font-weight: 400;
+}
+
+.director-tally:hover:not(:disabled) {
+  background: var(--ui-raised);
+  color: var(--ui-text);
+}
+
+.director-tally-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border: 1px solid var(--ui-text-3);
+  border-radius: 50%;
+  transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease);
+}
+
+.director-tally-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.director-tally.on-air,
+.director-tally.on-air:hover:not(:disabled) {
+  border-color: rgba(229, 72, 77, 0.45);
+  background: rgba(229, 72, 77, 0.1);
+  color: var(--ui-text);
+}
+
+.director-tally.on-air .director-tally-dot {
+  border-color: var(--ui-on-air);
+  background: var(--ui-on-air);
+}
+
+.director-drivers-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 0;
+}
+
+.director-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0 -16px;
+  padding: 0 16px 16px;
+}
+
+.director-side {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ui-line);
+}
+
+.director-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.director-tab {
+  height: 36px;
+  margin-bottom: -1px;
+  padding: 0 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ui-text-2);
+  font-weight: 400;
+}
+
+.director-tab:hover:not(:disabled) {
+  background: none;
+  color: var(--ui-text);
+}
+
+.director-tab:active:not(:disabled) {
+  transform: none;
+}
+
+.director-tab[aria-selected='true'] {
+  border-bottom-color: var(--ui-text);
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.director-tabpanel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px 16px;
+}
+
+/* Rail becomes a strip above tabs and drivers. */
+@media (max-width: 1280px) {
+  .director-body {
+    grid-template-columns: 420px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .director-rail {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+    max-height: 132px;
+    padding: 8px 16px;
+    border-right: none;
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .director-rail-head {
+    flex-shrink: 0;
+    width: 104px;
+    padding: 2px 0 0;
+  }
+
+  .director-rail-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .director-tally {
+    width: auto;
+    height: 28px;
   }
 }
+
+/* One column, the window scrolls as a whole. */
+@media (max-width: 960px) {
+  .director-body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .director-rail {
+    max-height: none;
+  }
+
+  .director-table-scroll,
+  .director-tabpanel {
+    overflow: visible;
+  }
+
+  .director-side {
+    border-right: none;
+    border-bottom: 1px solid var(--ui-line);
+  }
+}
+
+/* --- panels -------------------------------------------------------------------- */
 
 .director-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+}
+
+.director-tabpanel > .director-panel {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.director-tabpanel > .director-panel.collapsible {
+  padding: 4px 0;
+}
+
+.director-tabpanel > .director-panel.collapsible.open {
+  padding-bottom: 16px;
 }
 
 .director-panel-head {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
+  gap: 4px;
+  min-height: 32px;
 }
 
-.director-panel-head h2 {
-  margin: 0;
+.director-panel-toggle {
+  justify-content: flex-start;
+  gap: 4px;
+  height: 36px;
+  margin-left: -8px;
+  padding: 0 8px 0 4px;
+  border: none;
+  background: none;
+  color: var(--ui-text);
+  font-weight: 400;
 }
 
-/* The info popup hangs off the panel head, not off the small button.
-   max-width keeps it inside the panel, so it never widens the scroll area. */
-.director-panel-head .info-hint {
-  position: static;
+.director-panel-toggle:hover:not(:disabled) {
+  background: var(--ui-raised);
 }
 
-.director-panel-head .info-hint-popup {
-  top: 100%;
-  left: 0;
-  width: 280px;
-  max-width: 100%;
+.director-panel-toggle:active:not(:disabled) {
+  transform: none;
+}
+
+.director-panel-chevron {
+  color: var(--ui-text-3);
+  transition: transform var(--ui-fast) var(--ui-ease);
+}
+
+.director-panel.open .director-panel-chevron {
+  transform: rotate(90deg);
 }
 
 .director-panel-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   margin-left: auto;
 }
 
-.director-panel .hint {
-  margin: 0;
-}
-
 .director-warning {
-  color: var(--color-warning);
+  color: var(--ui-warn);
 }
 
 .director-small-btn {
-  padding: 4px 10px;
-  font-size: var(--font-body);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  height: 28px;
+  padding: 0 10px;
+  border-color: var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.director-small-btn:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+}
+
+/* Selection is light, not accent. With the default orange accent it would read as "on air". */
+.director-small-btn.selected,
+.director-small-btn.selected:hover:not(:disabled) {
+  border-color: var(--ui-text);
+  background: var(--ui-text);
+  color: var(--ui-ink);
 }
 
 /* --- settings rows (Field in Panel.tsx) ---------------------------------------- */
@@ -129,12 +380,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: var(--font-body);
 }
 
 .director-fields-two {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 8px 24px;
 }
 
@@ -143,140 +393,146 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 28px;
 }
 
 .director-field-label {
-  color: var(--color-text-soft);
+  color: var(--ui-text-2);
 }
 
-/* The toggle centers its content by default. Here it starts left like the field labels. */
 .director-fields .checkbox-slide {
   justify-content: flex-start;
+  min-height: 28px;
 }
 
 .director-subheading {
-  margin-top: 4px;
-  color: var(--color-text-soft);
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-3);
 }
 
-.director-field input {
+.director-field input[type='number'],
+.director-field input[type='text'] {
   width: 64px;
 }
 
-/* --- graphics grid -------------------------------------------------------------- */
-
-.director-graphics {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px;
+.director-field .dropdown {
+  min-width: 140px;
 }
 
-.director-graphic {
+/* --- OBS sources (graphics and scenes) ----------------------------------------- */
+
+.director-sources {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-border);
-  border-radius: var(--radius-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.director-graphic.on-air {
-  border-color: var(--color-danger);
-  background: rgba(var(--color-danger-rgb), 0.08);
-}
-
-.director-graphic-top,
-.director-graphic-source {
+.director-source {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  min-height: 40px;
+  padding: 4px 0;
 }
 
-.director-graphic-name {
-  font-weight: 600;
+.director-source + .director-source {
+  border-top: 1px solid var(--ui-line);
+}
+
+.director-source-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.director-graphic-size {
-  color: var(--color-text-muted);
-  font-size: var(--font-body);
-  font-variant-numeric: tabular-nums;
+.director-source-name .director-graphic-size {
+  line-height: 18px;
+}
+
+.director-source-name small {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-3);
+  white-space: normal;
 }
 
 .director-graphic-size {
-  flex: 1;
-}
-
-.director-scene-desc {
-  color: var(--color-text-muted);
-  font-size: var(--font-body);
-  line-height: 1.35;
-}
-
-
-.director-graphic-options {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
+  color: var(--ui-text-3);
+  font-family: var(--ui-mono);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .director-segmented {
   display: inline-flex;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  flex-shrink: 0;
   overflow: hidden;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
 }
 
 .director-segmented button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
+  border: none;
   border-radius: 0;
-  color: var(--color-text-muted);
   background: transparent;
+  color: var(--ui-text-3);
 }
 
 .director-segmented button + button {
-  border-left: 1px solid var(--color-border);
+  border-left: 1px solid var(--ui-line);
 }
 
-.director-segmented button:hover {
-  color: var(--color-text-light);
-  background: var(--color-border);
+.director-segmented button:hover:not(:disabled) {
+  background: var(--ui-surface);
+  color: var(--ui-text);
 }
 
-.director-segmented button.selected {
-  color: #fff;
-  background: var(--color-primary);
+.director-segmented button.selected,
+.director-segmented button.selected:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+  color: var(--ui-text);
 }
 
 .director-segmented svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
-
+/* Switch for a part of a graphic, e.g. the trend line. */
 .director-air-btn {
-  min-width: 72px;
-  padding: 5px 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  background: var(--color-border);
+  height: 28px;
+  padding: 0 10px;
+  border-color: var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  color: var(--ui-text-2);
+  font-size: 12px;
+  font-weight: 400;
 }
 
-.director-air-btn.on-air {
-  background: var(--color-danger);
+.director-air-btn:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
 }
 
-/* --- driver list ----------------------------------------------------------------- */
+.director-air-btn.on-air,
+.director-air-btn.on-air:hover:not(:disabled) {
+  border-color: var(--ui-text-2);
+  background: var(--ui-surface-hover);
+  color: var(--ui-text);
+}
+
+/* --- driver list --------------------------------------------------------------- */
 
 .director-camera-group {
   min-width: 160px;
@@ -285,25 +541,28 @@
 .director-drivers {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
 }
 
-/* Sticks while the window content scrolls. */
+/* Sticks while the table scrolls. */
 .director-drivers th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 4px 6px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--ui-line-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-3);
+  font-weight: 400;
   text-align: left;
-  font-weight: 600;
-  color: var(--color-text-muted);
-  background: var(--colors-background);
-  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
 }
 
 .director-drivers td {
-  padding: 3px 6px;
-  border-bottom: 1px solid var(--color-surface);
+  height: 32px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--ui-line);
   white-space: nowrap;
 }
 
@@ -319,8 +578,8 @@
 }
 
 .director-code {
-  font-weight: 700;
   border-left: 3px solid transparent;
+  font-weight: 600;
 }
 
 .director-class {
@@ -328,17 +587,34 @@
   border-left: 3px solid transparent;
 }
 
+.director-gained,
+.director-closing {
+  color: var(--ui-live);
+}
+
+.director-lost,
+.director-pulling {
+  color: var(--director-lost);
+}
+
+.director-license {
+  padding: 0 4px;
+  border: 1px solid var(--ui-text-3);
+  border-radius: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .director-fastest {
-  color: var(--color-best);
-  font-weight: 600;
+  color: var(--director-best);
 }
 
 .director-driver-pit td {
-  color: var(--color-warning);
+  color: var(--ui-warn);
 }
 
 .director-driver-out td {
-  color: var(--color-text-dim);
+  color: var(--ui-text-3);
 }
 
 .director-driver-selectable {
@@ -346,82 +622,242 @@
 }
 
 .director-driver-selectable:hover td {
-  background: var(--color-surface);
+  background: var(--ui-raised);
 }
 
-.director-driver-on-camera td {
-  background: rgba(var(--color-danger-rgb), 0.12);
+/* The camera car is the picture on air. */
+.director-driver-on-camera td,
+.director-driver-on-camera:hover td {
+  background: rgba(229, 72, 77, 0.1);
 }
 
 .director-camera-icon {
   width: 14px;
   height: 14px;
-  color: var(--color-danger);
+  color: var(--ui-on-air);
 }
 
 .director-pick-cell {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
 }
 
 .director-pick-btn {
-  min-width: 22px;
-  padding: 0 6px;
-  font-size: var(--font-caption);
-  font-weight: 700;
-  color: var(--color-text-muted);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: var(--ui-line);
+  border-radius: 6px;
   background: transparent;
-  border: 1px solid var(--color-border);
+  color: var(--ui-text-3);
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.director-pick-btn.selected {
-  color: #fff;
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+.director-pick-btn:hover:not(:disabled) {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.director-pick-btn.selected,
+.director-pick-btn.selected:hover:not(:disabled) {
+  border-color: var(--ui-text);
+  background: var(--ui-text);
+  color: var(--ui-ink);
 }
 
 .director-pick-btn svg {
   width: 12px;
   height: 12px;
+}
+
+/* --- close battles ------------------------------------------------------------- */
+
+.director-finder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.director-finder-group {
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-raised);
+}
+
+.director-finder-lead {
+  border-color: var(--ui-line-strong);
+}
+
+.director-finder-row,
+.director-finder-detail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two lines, so the row fits the narrow tab column even with a train and the lead badge. */
+.director-finder-row {
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.director-finder-detail {
+  min-height: 28px;
+  /* Right padding skips the pick buttons, so gap and trend line up with the row above. */
+  padding-right: 66px;
+  padding-left: 32px;
+  font-size: 12px;
+  color: var(--ui-text-2);
+}
+
+.director-finder-detail-cars {
+  flex: 1;
+  min-width: 0;
+}
+
+.director-finder-expand {
+  display: inline-flex;
+  flex-shrink: 0;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ui-text-3);
+}
+
+.director-finder-expand:hover:not(:disabled) {
+  background: none;
+  color: var(--ui-text);
+}
+
+.director-finder-expand svg {
+  width: 14px;
+  height: 14px;
+}
+
+.director-finder-text,
+.director-finder-figures {
+  display: flex;
+  flex-direction: column;
+}
+
+.director-finder-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.director-finder-figures {
+  flex-shrink: 0;
+  align-items: flex-end;
+  min-width: 88px;
+}
+
+.director-finder-codes,
+.director-finder-pos {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.director-finder-codes {
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.director-finder-pos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ui-text-2);
+}
+
+.director-finder-badge {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 4px;
+  color: var(--ui-text-2);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.director-finder-gap {
+  line-height: 20px;
+  text-align: right;
+}
+
+.director-finder-trend {
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.director-finder-detail .director-finder-gap {
+  min-width: 48px;
+}
+
+.director-finder-detail .director-finder-trend {
+  min-width: 88px;
+  text-align: right;
+}
+
+.director-finder-trend svg {
+  width: 12px;
+  height: 12px;
   vertical-align: -2px;
 }
 
-/* --- monitors (battle, driver gaps, lower third) --------------------------------- */
+.director-finder-row .director-pick-cell {
+  flex-shrink: 0;
+}
+
+/* --- monitors (battle, driver gaps, lower third) ------------------------------- */
 
 .director-monitor {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .director-monitor-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .director-car-label {
   flex: 1;
   min-width: 0;
   padding-left: 8px;
-  font-weight: 700;
+  border-left: 3px solid transparent;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-left: 3px solid transparent;
 }
 
 .director-car-label small {
+  font-size: 12px;
   font-weight: 400;
-  color: var(--color-text-muted);
+  color: var(--ui-text-3);
 }
 
 .director-monitor-gap {
-  min-width: 100px;
+  min-width: 88px;
+  font-family: var(--ui-mono);
+  font-size: 18px;
+  line-height: 24px;
   text-align: center;
-  font-size: var(--font-header);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .director-monitor-details {
@@ -429,8 +865,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  font-size: var(--font-body);
-  color: var(--color-text-soft);
+  font-size: 12px;
+  color: var(--ui-text-2);
 }
 
 .director-monitor-details svg {
@@ -439,54 +875,60 @@
   vertical-align: -2px;
 }
 
+.director-monitor-details .director-fields {
+  flex-basis: 100%;
+}
+
 .director-monitor-history {
   font-variant-numeric: tabular-nums;
 }
 
-.director-closing {
-  color: var(--color-success);
-}
-
-.director-pulling {
-  color: var(--color-danger);
-}
-
 .director-trend-btn {
-  min-width: 96px;
+  min-width: 88px;
 }
 
 .director-gap-label {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 90px;
+  min-width: 80px;
   font-variant-numeric: tabular-nums;
 }
 
+.director-gap-label strong {
+  font-family: var(--ui-mono);
+  font-weight: 400;
+}
+
 .director-gap-label small {
-  font-size: var(--font-caption);
+  font-size: 11px;
 }
 
 .director-gaps-focus {
-  flex: 1.2;
   display: flex;
-  padding: 2px 0;
-  background: rgba(var(--color-primary-rgb), 0.15);
-  border-radius: var(--radius-sm);
+  flex: 1.2;
+  padding: 4px 0;
+  border-radius: 6px;
+  background: var(--ui-surface);
 }
 
-/* --- events ---------------------------------------------------------------------- */
+/* --- events -------------------------------------------------------------------- */
 
 .director-events {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .director-event-settings summary {
+  width: fit-content;
+  color: var(--ui-text-2);
+  font-size: 12px;
   cursor: pointer;
-  color: var(--color-text-soft);
-  font-size: var(--font-body);
+}
+
+.director-event-settings summary:hover {
+  color: var(--ui-text);
 }
 
 .director-event-settings[open] summary {
@@ -496,8 +938,7 @@
 .director-event-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  max-height: 280px;
+  max-height: 360px;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -507,21 +948,29 @@
 .director-event {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
-  font-size: var(--font-body);
-  background: var(--color-surface);
-  border-radius: var(--radius-md);
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.director-event + .director-event {
+  border-top: 1px solid var(--ui-line);
+}
+
+.director-event:hover {
+  background: var(--ui-raised);
 }
 
 .director-event-time {
-  color: var(--color-text-soft);
-  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-3);
+  font-family: var(--ui-mono);
 }
 
 .director-event-type {
-  min-width: 84px;
-  font-weight: 600;
+  min-width: 80px;
+  color: var(--ui-text-2);
 }
 
 .director-event-text {
@@ -532,11 +981,115 @@
   white-space: nowrap;
 }
 
-.director-event-fastestLap .director-event-type {
-  color: var(--color-best);
+.director-event .overlay-in-line-button {
+  width: 24px;
+  height: 24px;
 }
 
-/* --- API ---------------------------------------------------------------------------- */
+.director-event-fastestLap .director-event-type {
+  color: var(--director-best);
+}
+
+.director-event-incident .director-event-type,
+.director-event-bookmark .director-event-type {
+  color: var(--ui-warn);
+}
+
+.director-event-replaying {
+  box-shadow: inset 0 0 0 1px var(--ui-warn);
+}
+
+.director-event-highlight {
+  margin: 0;
+  accent-color: var(--ui-accent);
+}
+
+.director-incident {
+  display: inline-flex;
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--ui-warn);
+}
+
+.director-incident svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* --- live lap and pit window --------------------------------------------------- */
+
+.director-live-lap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.director-live-lap strong {
+  font-family: var(--ui-mono);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.director-live-reference {
+  flex-basis: 100%;
+  color: var(--ui-text-2);
+}
+
+.director-live-finished {
+  color: var(--ui-warn);
+}
+
+.director-live-faster {
+  color: var(--ui-live);
+}
+
+.director-live-slower {
+  color: var(--director-lost);
+}
+
+.director-live-sectors {
+  display: flex;
+  gap: 4px;
+}
+
+.director-live-sector {
+  padding: 0 6px;
+  border-bottom: 2px solid var(--ui-line-strong);
+  font-family: var(--ui-mono);
+  font-size: 12px;
+}
+
+.director-live-sector.purple {
+  border-bottom-color: var(--director-best);
+}
+
+.director-live-sector.green {
+  border-bottom-color: var(--ui-live);
+}
+
+.director-live-sector.yellow {
+  border-bottom-color: var(--ui-warn);
+}
+
+.director-pit-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.director-pit-learned {
+  flex: 1;
+  color: var(--ui-text-3);
+  white-space: nowrap;
+}
+
+.director-class-name.director-pit-manual {
+  flex: 0 0 72px;
+}
+
+/* --- API ----------------------------------------------------------------------- */
 
 .director-api {
   display: flex;
@@ -548,37 +1101,122 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  font-family: var(--ui-mono);
+  font-size: 12px;
 }
 
 .director-api summary {
+  width: fit-content;
+  color: var(--ui-text-2);
+  font-size: 12px;
   cursor: pointer;
-  color: var(--color-text-soft);
-  font-size: var(--font-body);
 }
 
 .director-api-table {
-  margin-top: 6px;
+  margin-top: 8px;
   border-collapse: collapse;
-  font-size: var(--font-body);
+  font-size: 12px;
 }
 
 .director-api-table td {
-  padding: 3px 12px 3px 0;
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--ui-line);
   vertical-align: top;
 }
 
 /* Long paths wrap instead of widening the panel. */
 .director-api-table code {
+  font-family: var(--ui-mono);
   overflow-wrap: anywhere;
 }
 
-/* --- classes (ClassesControls.tsx) ------------------------------------------- */
+/* --- history ------------------------------------------------------------------- */
+
+.director-history-cars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.director-history-car {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  font-weight: 600;
+}
+
+.director-history-remove {
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ui-text-3);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.director-history-remove:hover:not(:disabled) {
+  background: none;
+  color: var(--ui-text);
+}
+
+/* --- stints -------------------------------------------------------------------- */
+
+.director-stints th {
+  padding: 4px 12px 4px 0;
+  color: var(--ui-text-3);
+  font-weight: 400;
+  text-align: left;
+}
+
+.director-stints td {
+  padding: 2px 12px 2px 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.director-stints-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+}
+
+.director-stints-rule {
+  color: var(--ui-text-3);
+}
+
+.director-stints-rule.toMin {
+  color: var(--ui-warn);
+}
+
+.director-stints-rule.over {
+  color: var(--director-lost);
+}
+
+.director-stints-drivers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+}
+
+/* --- classes ------------------------------------------------------------------- */
 
 .director-classes {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: var(--font-body);
+  gap: 4px;
+  font-size: 12px;
 }
 
 .director-class-row {
@@ -589,106 +1227,193 @@
 
 .director-class-pos {
   width: 16px;
-  color: var(--color-text-muted);
+  color: var(--ui-text-3);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .director-class-color {
   width: 4px;
-  height: 18px;
+  height: 20px;
   border-radius: 2px;
 }
 
 .director-class-sim {
-  width: 110px;
+  width: 104px;
   overflow: hidden;
+  color: var(--ui-text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-text-muted);
 }
 
 .director-class-name {
   flex: 1;
   min-width: 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-light);
-  padding: 3px 6px;
-  font-size: var(--font-body);
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-size: 12px;
+}
+
+.director-class-row .overlay-in-line-button {
+  width: 24px;
+  height: 24px;
 }
 
 .director-class-row .overlay-in-line-button:disabled {
   opacity: 0.3;
-  cursor: default;
 }
 
-/* --- favorite (FavoriteControls.tsx) ------------------------------------------- */
+/* --- favorite ------------------------------------------------------------------ */
 
-.director-pick-favorite.selected {
-  color: #1a1a1a;
-  background: var(--color-warning);
-  border-color: var(--color-warning);
+.director-pick-favorite.selected,
+.director-pick-favorite.selected:hover:not(:disabled) {
+  border-color: var(--ui-warn);
+  background: var(--ui-warn);
+  color: var(--ui-ink);
 }
 
 .director-favorite-star {
-  color: var(--color-warning);
+  color: var(--ui-warn);
 }
 
 .director-favorite-camera {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
-}
-
-.director-favorite-camera svg {
-  width: 14px;
-  height: 14px;
 }
 
 /* Event toggles in fixed columns, so they line up. */
 .director-favorite-events {
   display: grid;
-  grid-template-columns: repeat(3, max-content);
-  gap: 8px 28px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
 }
 
 .director-favorite-events .checkbox-slide {
   justify-content: flex-start;
+  min-height: 28px;
 }
 
-/* --- size calculator (SizeCalculator.tsx) ------------------------------------ */
+.director-team-drivers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.director-team-drivers li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.director-team-drivers li.driving > span:first-child {
+  font-weight: 600;
+}
+
+.director-team-driver-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- size calculator ----------------------------------------------------------- */
 
 .director-size-calc-result {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  font-size: 28px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  font-family: var(--ui-mono);
+  font-size: 24px;
+  line-height: 32px;
 }
 
 .director-size-calc-result small {
-  font-size: var(--font-body);
-  font-weight: 400;
-  color: var(--color-text-muted);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--ui-text-3);
 }
 
 .director-size-calc input[type='range'] {
   width: 100%;
-  accent-color: var(--color-primary);
+  accent-color: var(--ui-accent);
 }
 
 .director-size-calc-quick {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
-.director-size-calc-quick .selected {
-  color: #fff;
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+/* --- OBS ----------------------------------------------------------------------- */
+
+.director-field input.director-obs-input {
+  width: 200px;
+}
+
+.director-obs-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.director-obs-choose {
+  margin-left: auto;
+}
+
+.director-obs-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 4px 12px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.director-obs-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.director-obs-scenes .director-small-btn.active,
+.director-obs-scenes .director-small-btn.active:hover:not(:disabled) {
+  border-color: var(--ui-text);
+  background: var(--ui-text);
+  color: var(--ui-ink);
+}
+
+.director-obs-scenes .director-small-btn.suggested {
+  border-color: var(--ui-text-2);
+}
+
+.director-obs-live {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--ui-on-air);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* --- car and helmet images ----------------------------------------------------- */
+
+.director-images-grid {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 16px;
+  align-items: center;
+}
+
+.director-images-row {
+  display: contents;
 }

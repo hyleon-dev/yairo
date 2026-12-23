@@ -1,10 +1,9 @@
-import { useState } from 'react'
-import { Copy, FolderOpen, Import, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, ChevronDown, Copy, FileDown, FileUp, FolderOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { PresetApi } from '../../../preload/index'
-import type { PresetImportResult, PresetInfo, PresetNotice, PresetState, SimulatorId } from '../../../shared/types'
+import type { PresetImportResult, PresetNotice, PresetState, SimulatorId } from '../../../shared/types'
 import { messages } from '../../../shared/messages'
 import { DialogModal, TextInputModal } from './Modals'
-import { Dropdown } from './Dropdown'
 
 const m = messages.presets
 const simulatorNames = messages.control.simulators
@@ -15,11 +14,6 @@ type ModalState =
   | { kind: 'conflict'; name: string; existingName: string }
   | { kind: 'message'; title: string; lines: string[] }
   | null
-
-function optionLabel(preset: PresetInfo, duplicateNames: Set<string>): string {
-  if (!preset.valid) return m.invalidFile(preset.fileStem)
-  return duplicateNames.has(preset.name.toLowerCase()) ? `${preset.name} (${preset.fileStem})` : preset.name
-}
 
 function noticeText(notice: PresetNotice): string {
   return notice.kind === 'fallback' ? m.noticeFallback(notice.activeName) : m.noticeDefaultCreated
@@ -62,13 +56,6 @@ export function PresetPicker({ api, state, kind, disabled }: PresetPickerProps) 
   const [modal, setModal] = useState<ModalState>(null)
   const active = state.presets.find((preset) => preset.id === state.activeId)
   const activeName = active?.name ?? ''
-
-  const nameCounts = new Map<string, number>()
-  for (const preset of state.presets.filter((p) => p.valid)) {
-    const key = preset.name.toLowerCase()
-    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
-  }
-  const duplicateNames = new Set([...nameCounts].filter(([, count]) => count > 1).map(([name]) => name))
 
   const close = () => setModal(null)
 
@@ -160,14 +147,18 @@ export function PresetPicker({ api, state, kind, disabled }: PresetPickerProps) 
     }
   }
 
-  const iconButtons = [
-    { label: m.newBtn, icon: <Plus />, onClick: () => setModal({ kind: 'name', mode: 'create' }) },
-    { label: m.duplicateBtn, icon: <Copy />, onClick: () => setModal({ kind: 'name', mode: 'duplicate' }) },
-    { label: m.renameBtn, icon: <Pencil />, onClick: () => setModal({ kind: 'name', mode: 'rename' }) },
-    { label: m.deleteBtn, icon: <Trash2 />, onClick: () => setModal({ kind: 'delete' }) },
-    { label: m.importBtn, icon: <Import />, onClick: handleImport },
-    { label: m.exportBtn, icon: <Upload />, onClick: handleExport },
-    { label: m.openFolderBtn, icon: <FolderOpen />, onClick: () => api.openFolder() }
+  const actionGroups: MenuAction[][] = [
+    [
+      { label: m.newItem, icon: <Plus />, onSelect: () => setModal({ kind: 'name', mode: 'create' }) },
+      { label: m.duplicateItem, icon: <Copy />, onSelect: () => setModal({ kind: 'name', mode: 'duplicate' }) },
+      { label: m.renameItem, icon: <Pencil />, onSelect: () => setModal({ kind: 'name', mode: 'rename' }) }
+    ],
+    [
+      { label: m.importItem, icon: <FileDown />, onSelect: handleImport },
+      { label: m.exportItem, icon: <FileUp />, onSelect: handleExport },
+      { label: m.openFolderItem, icon: <FolderOpen />, onSelect: () => api.openFolder() }
+    ],
+    [{ label: m.deleteItem, icon: <Trash2 />, danger: true, onSelect: () => setModal({ kind: 'delete' }) }]
   ]
 
   return (
@@ -186,34 +177,194 @@ export function PresetPicker({ api, state, kind, disabled }: PresetPickerProps) 
           </button>
         </div>
       ))}
-      <Dropdown
-        ariaLabel={m.selectLabel}
+      <PresetMenu
+        state={state}
+        activeName={activeName}
+        actionGroups={actionGroups}
         disabled={disabled}
-        value={state.activeId}
-        options={state.presets.map((preset) => ({
-          value: preset.id,
-          label: optionLabel(preset, duplicateNames),
-          disabled: !preset.valid
-        }))}
         onOpen={() => api.refresh()}
-        onChange={(id) => api.activate(id)}
+        onActivate={(id) => api.activate(id)}
       />
-      <div className="preset-actions">
-        {iconButtons.map((button) => (
-          <button
-            key={button.label}
-            type="button"
-            className="overlay-in-line-button preset-icon-button"
-            title={button.label}
-            aria-label={button.label}
-            disabled={disabled}
-            onClick={button.onClick}
-          >
-            {button.icon}
-          </button>
-        ))}
-      </div>
       {renderModal()}
+    </div>
+  )
+}
+
+interface MenuAction {
+  label: string
+  icon: ReactNode
+  danger?: boolean
+  onSelect: () => void
+}
+
+interface PresetMenuProps {
+  state: PresetState
+  activeName: string
+  actionGroups: MenuAction[][]
+  disabled?: boolean
+  onOpen: () => void
+  onActivate: (id: string) => void
+}
+
+// One menu for picking a preset and for all preset actions. Keyboard focus moves into the menu (menu button pattern).
+function PresetMenu({ state, activeName, actionGroups, disabled, onOpen, onActivate }: PresetMenuProps) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+
+  const close = (focusTrigger: boolean) => {
+    setOpen(false)
+    if (focusTrigger) triggerRef.current?.focus()
+  }
+
+  const openMenu = () => {
+    setOpen(true)
+    onOpen()
+  }
+
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
+  useEffect(() => {
+    if (!open) return
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const handleBlur = () => setOpen(false)
+    window.addEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('blur', handleBlur)
+    }
+  }, [open])
+
+  const items = (): HTMLButtonElement[] =>
+    Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[data-menu-item]:not(:disabled)') ?? [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const active = menuRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')
+    ;(active ?? items()[0])?.focus()
+  }, [open])
+
+  const moveFocus = (step: 1 | -1 | 'first' | 'last') => {
+    const list = items()
+    if (list.length === 0) return
+    const current = list.indexOf(document.activeElement as HTMLButtonElement)
+    const next =
+      step === 'first' ? 0 : step === 'last' ? list.length - 1 : (current + step + list.length) % list.length
+    list[next].focus()
+  }
+
+  const handleMenuKeyDown = (e: KeyboardEvent) => {
+    const keys: Record<string, () => void> = {
+      ArrowDown: () => moveFocus(1),
+      ArrowUp: () => moveFocus(-1),
+      Home: () => moveFocus('first'),
+      End: () => moveFocus('last'),
+      Escape: () => close(true)
+    }
+    if (e.key === 'Tab') {
+      setOpen(false)
+      return
+    }
+    const action = keys[e.key]
+    if (!action) return
+    e.preventDefault()
+    // Stops a surrounding modal from closing too.
+    e.stopPropagation()
+    action()
+  }
+
+  const handleTriggerKeyDown = (e: KeyboardEvent) => {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      openMenu()
+    }
+  }
+
+  const focusOnHover = (e: { currentTarget: HTMLButtonElement }) => {
+    if (!e.currentTarget.disabled) e.currentTarget.focus({ preventScroll: true })
+  }
+
+  return (
+    <div ref={rootRef} className={`preset-menu-root ${open ? 'open' : ''}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="preset-trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        disabled={disabled}
+        onClick={() => (open ? close(false) : openMenu())}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span className="preset-trigger-label">{m.heading}</span>
+        <span className="preset-trigger-name">{activeName}</span>
+        <ChevronDown className="dropdown-chevron" />
+      </button>
+      {open && (
+        <div ref={menuRef} id={menuId} className="preset-menu" role="menu" aria-label={m.menuLabel} onKeyDown={handleMenuKeyDown}>
+          <div className="preset-menu-presets" role="group" aria-label={m.listLabel}>
+            {state.presets.map((preset) => {
+              const fileName = `${preset.fileStem}.${state.scope}.yairo`
+              const isActive = preset.id === state.activeId
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isActive}
+                  data-menu-item
+                  tabIndex={-1}
+                  disabled={!preset.valid}
+                  className="preset-menu-item preset-menu-preset"
+                  title={fileName}
+                  onPointerMove={focusOnHover}
+                  onClick={() => {
+                    close(true)
+                    if (!isActive) onActivate(preset.id)
+                  }}
+                >
+                  <span className="preset-menu-check">{isActive && <Check />}</span>
+                  <span className="preset-menu-text">
+                    <span className="preset-menu-name">{preset.valid ? preset.name : m.invalidFile}</span>
+                    <span className="preset-menu-file">{fileName}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {actionGroups.map((group, index) => (
+            <div key={index} className="preset-menu-group" role="group">
+              <div className="preset-menu-separator" role="separator" />
+              {group.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  role="menuitem"
+                  data-menu-item
+                  tabIndex={-1}
+                  className={`preset-menu-item ${action.danger ? 'danger' : ''}`}
+                  onPointerMove={focusOnHover}
+                  onClick={() => {
+                    close(true)
+                    action.onSelect()
+                  }}
+                >
+                  {action.icon}
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

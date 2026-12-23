@@ -16,9 +16,8 @@
   display: grid;
   align-items: center;
   gap: 4px;
-  padding: 5px 12px;
-  font-size: var(--font-label);
-  letter-spacing: 0.1em;
+  padding: 4px 12px;
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
   border-bottom: 1px solid rgba(var(--color-white-rgb), 0.06);
 }
@@ -27,7 +26,7 @@
   display: grid;
   align-items: center;
   gap: 4px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid rgba(var(--color-white-rgb), 0.04);
 }
 .rel-row:last-child {
@@ -37,8 +36,7 @@
 /* The player is the focus of this view, clearly highlighted */
 .rel-row--player {
   background: rgba(var(--color-accent-rgb), 0.16);
-  border-left: 2px solid var(--color-accent);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .rel-row--pit {
@@ -54,24 +52,20 @@
 
 .col-pos {
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-accent);
-  /* Gradient (background) comes as an inline style from sdkColors.ts,
-     derived from the car class color provided by the SDK - deliberately
-     limited to this (first) column. */
+  /* Class color strip comes as an inline style from sdkColors.ts. */
 }
 .col-num {
   color: var(--color-text-muted);
 }
 
-/* The gradient in col-pos should reach the left row edge and the full row
-   height (not just within its own grid cell, which would be inset from the
-   edge by the row padding), but must NOT bleed into col-num - a negative
-   margin "pulls" the cell out to the edge, and equal padding keeps the
-   visible content in the same place as before. */
+/* The class color strip in col-pos must reach the left row edge and the full
+   row height. The negative margin pulls the cell out to the edge, the equal
+   padding keeps the content in place. */
 .rel-row .col-pos {
-  margin: -5px 0 -5px -12px;
-  padding: 5px 0 5px 12px;
+  margin: -4px 0 -4px -12px;
+  padding: 4px 0 4px 12px;
 }
 .col-name {
   overflow: hidden;
@@ -91,8 +85,8 @@
   /* Color/background/border come as inline styles from sdkColors.ts,
      derived from the license color provided by the SDK. */
   text-align: center;
-  font-size: var(--font-caption);
-  font-weight: 700;
+  font-size: var(--font-body-sm);
+  font-weight: 600;
   padding: 1px 4px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -101,7 +95,7 @@
 
 .rel-row .col-gap {
   text-align: right;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   font-size: var(--font-body-sm);
 }
 .rel-row--player .col-gap {

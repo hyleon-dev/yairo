@@ -17,6 +17,7 @@ interface LowerThirdControlsProps {
 
 export function LowerThirdControls({ settings, frame, carIdx, onClear, onChange }: LowerThirdControlsProps) {
   const range = DIRECTOR_SETTING_RANGES.showSec
+  const changeRange = DIRECTOR_SETTING_RANGES.driverChangeSec
   const car = frame?.cars.find((entry) => entry.carIdx === carIdx)
   return (
     <div className="director-fields">
@@ -38,6 +39,21 @@ export function LowerThirdControls({ settings, frame, carIdx, onClear, onChange 
         </div>
       ) : (
         <span className="hint">{m.lowerThirdHint}</span>
+      )}
+      <ToggleSwitch
+        label={m.lowerThirdDriverChange}
+        checked={settings.showDriverChange}
+        onChange={(showDriverChange) => onChange({ showDriverChange })}
+      />
+      {settings.showDriverChange && (
+        <Field label={m.lowerThirdDriverChangeSec}>
+          <NumberInput
+            value={settings.driverChangeSec}
+            min={changeRange?.min}
+            max={changeRange?.max}
+            onChange={(driverChangeSec) => onChange({ driverChangeSec })}
+          />
+        </Field>
       )}
     </div>
   )

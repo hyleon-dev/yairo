@@ -70,7 +70,7 @@ const SCENES: Record<BroadcastSceneId, SceneZone[]> = {
       align: 'center',
       bottom: true,
       items: [
-        { id: 'battle', scale: 0.9 },
+        { id: 'battle', scale: 0.85 },
         { id: 'gaps', scale: 0.75 },
         { id: 'lowerThird', scale: 0.9 },
         { id: 'cameraCar', scale: 0.8 }

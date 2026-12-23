@@ -1,8 +1,10 @@
 import type { IrsdkLike } from './iracingSource'
 import { IRSDK_VERSION, IrsdkSharedMemory, type IrsdkHeader } from './irsdkSharedMemory'
 import { decodeSessionString, LazyTelemetry, parseSessionYaml, parseVarHeaders } from './irsdkParse'
-import { switchCameraToCar } from './irsdkBroadcast'
-import type { CameraInfo, DriverInfo, SessionList, TelemetryVarList, WeekendInfo } from './irsdkTypes'
+import { sendReplayCommand, setCameraState, switchCameraToCar, switchCameraToTarget } from './irsdkBroadcast'
+import type { CameraTarget } from '../../../shared/types'
+import type { SimReplayCommand } from '../snapshot'
+import type { CameraInfo, SplitTimeInfo, DriverInfo, SessionList, TelemetryVarList, WeekendInfo } from './irsdkTypes'
 
 const VAR_HEADER_SIZE = 144
 const sleepArray = new Int32Array(new SharedArrayBuffer(4))
@@ -52,24 +54,45 @@ export class IrsdkClient implements IrsdkLike {
     return this.telemetry?.list ?? ({} as TelemetryVarList)
   }
 
+  // Any top-level YAML block, e.g. "SplitTimeInfo". The object is replaced on each session update.
+  getSessionBlock(name: string): unknown {
+    return this.sessionData?.[name] ?? null
+  }
+
   getDriverInfo(): DriverInfo | null {
-    return (this.sessionData?.DriverInfo as DriverInfo | undefined) ?? null
+    return this.getSessionBlock('DriverInfo') as DriverInfo | null
   }
 
   getWeekendInfo(): WeekendInfo | null {
-    return (this.sessionData?.WeekendInfo as WeekendInfo | undefined) ?? null
+    return this.getSessionBlock('WeekendInfo') as WeekendInfo | null
   }
 
   getSessionInfo(): SessionList | null {
-    return (this.sessionData?.SessionInfo as SessionList | undefined) ?? null
+    return this.getSessionBlock('SessionInfo') as SessionList | null
   }
 
   switchCamera(carNumber: string, groupNum: number): void {
     if (!switchCameraToCar(carNumber, groupNum)) console.warn(`[iracing] could not switch camera to car #${carNumber}`)
   }
 
+  switchCameraTarget(target: CameraTarget, groupNum: number): void {
+    if (!switchCameraToTarget(target, groupNum)) console.warn(`[iracing] could not switch camera to ${target}`)
+  }
+
+  setCameraState(state: number): void {
+    if (!setCameraState(state)) console.warn('[iracing] could not set the camera state')
+  }
+
+  replay(command: SimReplayCommand): void {
+    if (!sendReplayCommand(command)) console.warn(`[iracing] could not send replay command ${command.action}`)
+  }
+
   getCameraInfo(): CameraInfo | null {
-    return (this.sessionData?.CameraInfo as CameraInfo | undefined) ?? null
+    return this.getSessionBlock('CameraInfo') as CameraInfo | null
+  }
+
+  getSplitTimeInfo(): SplitTimeInfo | null {
+    return this.getSessionBlock('SplitTimeInfo') as SplitTimeInfo | null
   }
 
   private reset(): void {

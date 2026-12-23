@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest'
+import type { SimCar, SimSnapshot } from '../snapshot'
+import {
+  discardDirectorTracking,
+  exportDirectorTracking,
+  importDirectorTracking,
+  isReplayJump,
+  lapsToGo,
+  updateDirectorTracking
+} from './director'
+
+const car = (carIdx: number, carNumber: string, inStall: boolean): SimCar =>
+  ({
+    carIdx,
+    carNumber,
+    isLive: true,
+    surface: inStall ? 'in-pit-stall' : 'on-track',
+    driverId: carIdx + 100,
+    classId: 1,
+    position: carIdx + 1,
+    lap: 3,
+    lapsCompleted: 2,
+    lapDistPct: 0.5,
+    lastLapTime: 90,
+    bestLapTime: 90,
+    gapToLeaderSec: 0
+  }) as unknown as SimCar
+
+const snap = (sessionKey: string, timeSec: number, cars: SimCar[], state = 'racing'): SimSnapshot =>
+  ({
+    sim: 'lmu',
+    session: { sessionKey, sessionNum: 10, sessionTimeSec: timeSec, sessionType: 'Race', state },
+    ownCarIdx: -1,
+    focusCarIdx: -1,
+    isDriving: false,
+    isReplay: false,
+    player: null,
+    cars
+  }) as unknown as SimSnapshot
+
+describe('director tracking export/import', () => {
+  it('keeps pit stops through export, discard and import, drops cars with another number', () => {
+    updateDirectorTracking(snap('roundtrip', 10, [car(0, '7', false), car(1, '8', false)]))
+    updateDirectorTracking(snap('roundtrip', 11, [car(0, '7', true), car(1, '8', true)]))
+    const saved = exportDirectorTracking()!
+    expect(saved.data.pitStops).toEqual([
+      [0, 1],
+      [1, 1]
+    ])
+
+    discardDirectorTracking()
+    updateDirectorTracking(snap('roundtrip', 12, [car(0, '7', false), car(1, '99', false)]))
+    expect(exportDirectorTracking()!.data.pitStops).toEqual([])
+
+    importDirectorTracking(saved.data, saved.cars)
+    updateDirectorTracking(snap('roundtrip', 13, [car(0, '7', false), car(1, '99', false)]))
+    expect(exportDirectorTracking()!.data.pitStops).toEqual([[0, 1]])
+  })
+
+  it('returns the data of the ended session at a restart', () => {
+    updateDirectorTracking(snap('restart', 50, [car(0, '7', false)]))
+    updateDirectorTracking(snap('restart', 51, [car(0, '7', true)]))
+    const ended = updateDirectorTracking(snap('restart', 0, [car(0, '7', false)]))
+    expect(ended).toMatchObject({ sessionKey: 'restart', sessionTimeSec: 51, data: { pitStops: [[0, 1]] } })
+    expect(exportDirectorTracking()!.data.pitStops).toEqual([])
+  })
+
+  it('keeps the green flag time through export and import', () => {
+    updateDirectorTracking(snap('green', 10, [car(0, '7', false)], 'parade'))
+    updateDirectorTracking(snap('green', 42, [car(0, '7', false)]))
+    const saved = exportDirectorTracking()!
+    expect(saved.data.greenTimeSec).toBe(42)
+
+    discardDirectorTracking()
+    updateDirectorTracking(snap('green', 60, [car(0, '7', false)]))
+    expect(exportDirectorTracking()!.data.greenTimeSec).toBeNull()
+    importDirectorTracking(saved.data, saved.cars)
+    updateDirectorTracking(snap('green', 61, [car(0, '7', false)]))
+    expect(exportDirectorTracking()!.data.greenTimeSec).toBe(42)
+  })
+})
+
+describe('replay file', () => {
+  const replaySnap = (timeSec: number, cars: SimCar[]): SimSnapshot => ({
+    ...snap('replay-file', timeSec, cars),
+    isReplay: true,
+    isReplayFile: true
+  })
+
+  it('starts the trackers again after a seek, without saving', () => {
+    updateDirectorTracking(replaySnap(100, [car(0, '7', false)]))
+    updateDirectorTracking(replaySnap(100.1, [car(0, '7', true)]))
+    expect(exportDirectorTracking()!.data.pitStops).toEqual([[0, 1]])
+    expect(updateDirectorTracking(replaySnap(40, [car(0, '7', false)]))).toBeNull()
+    expect(exportDirectorTracking()!.data.pitStops).toEqual([])
+  })
+
+  it('keeps the trackers while the replay plays on', () => {
+    updateDirectorTracking(replaySnap(200, [car(0, '7', false)]))
+    updateDirectorTracking(replaySnap(200.5, [car(0, '7', true)]))
+    updateDirectorTracking(replaySnap(201, [car(0, '7', true)]))
+    expect(exportDirectorTracking()!.data.pitStops).toEqual([[0, 1]])
+  })
+
+  it('detects jumps back and far forward', () => {
+    expect(isReplayJump(100, 98)).toBe(true)
+    expect(isReplayJump(100, 103)).toBe(true)
+    expect(isReplayJump(100, 100.5)).toBe(false)
+    expect(isReplayJump(100, 100)).toBe(false)
+  })
+})
+
+describe('lapsToGo', () => {
+  it('counts the current lap of the leader in lap races', () => {
+    expect(lapsToGo(true, 'racing', 50, 46)).toBe(5)
+    expect(lapsToGo(true, 'racing', 50, 50)).toBe(1)
+  })
+
+  it('is null outside of racing lap races', () => {
+    expect(lapsToGo(true, 'racing', null, 10)).toBeNull()
+    expect(lapsToGo(true, 'parade', 50, 0)).toBeNull()
+    expect(lapsToGo(false, 'racing', 50, 10)).toBeNull()
+    expect(lapsToGo(true, 'checkered', 50, 50)).toBeNull()
+  })
+})
+

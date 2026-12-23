@@ -7,11 +7,11 @@ import {
   type StandingsOverlaySettings
 } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
-import { classPositionGradient, licBadgeStyle } from '../sdkColors'
+import { classPositionStrip, licBadgeStyle } from '../sdkColors'
 import { manufacturerLogoDataUri } from '../manufacturerLogos/registry'
 import './StandingsOverlay.css'
 import { iRating } from '../overlay-elements'
-import {Clock, Earth, Flag, Road, RotateCw, ThermometerSun} from "lucide-react";
+import {Clock, Earth, EllipsisVertical, Flag, Road, RotateCw, ThermometerSun} from "lucide-react";
 
 const m = messages.standings
 
@@ -73,10 +73,13 @@ function fmtLapsRemaining(laps: number | null): string {
 function fmtGrip(grip: string): string {
 
   switch (grip.toLowerCase()) {
-    case 'moderately low usage': return 'FAIRLY LOW'
-    case 'moderately high usage': return 'FAIRLY HIGH'
-    case 'maximum usage': return 'MAX'
-    default: return grip.toUpperCase().replace(' USAGE', '')
+    case 'moderately low usage': return 'Fairly low'
+    case 'moderately high usage': return 'Fairly high'
+    case 'maximum usage': return 'Max'
+    default: {
+      const text = grip.toLowerCase().replace(' usage', '')
+      return text.charAt(0).toUpperCase() + text.slice(1)
+    }
   }
 }
 
@@ -102,7 +105,7 @@ function DriverRow({
       className={`driver-row ${driver.isPlayer ? 'driver-row--player' : ''}`}
       style={{ gridTemplateColumns: template }}
     >
-      <span className="col-pos" style={classPositionGradient(driver.classColorHex)}>
+      <span className="col-pos" style={classPositionStrip(driver.classColorHex)}>
         {driver.position}
       </span>
       <span className="col-num">#{driver.carNumber}</span>
@@ -178,7 +181,7 @@ function ClassBlock({ cls, settings }: { cls: StandingsClass; settings: Standing
           const skipped = prev && d.position - prev.position > 1
           return (
             <Fragment key={d.carIdx}>
-              {skipped && <div className="driver-gap">⋮</div>}
+              {skipped && <div className="driver-gap"><EllipsisVertical strokeWidth={1.5} /></div>}
               <DriverRow driver={d} settings={settings} template={template} />
             </Fragment>
           )

@@ -56,6 +56,42 @@ export class TimingLoops {
     return this.cars.get(carIdx)?.progress ?? null
   }
 
+  // Absolute index (lap * sectors + sector) of the last line the car crossed.
+  lastLine(carIdx: number): number | null {
+    const track = this.cars.get(carIdx)
+    return track ? Math.floor(track.progress * this.sectors) : null
+  }
+
+  crossingTime(carIdx: number, line: number): number | null {
+    return this.cars.get(carIdx)?.crossings.get(line) ?? null
+  }
+
+  // Lap fraction where the car was at `timeSec`, from its kept crossings. null if that is older.
+  positionAt(carIdx: number, timeSec: number): number | null {
+    const track = this.cars.get(carIdx)
+    if (!track) return null
+    let best: number | null = null
+    let bestDiff = Infinity
+    let oldest = Infinity
+    for (const [line, crossedAt] of track.crossings) {
+      oldest = Math.min(oldest, crossedAt)
+      const diff = Math.abs(crossedAt - timeSec)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        best = line
+      }
+    }
+    if (best === null || timeSec < oldest) return null
+    return (best % this.sectors) / this.sectors
+  }
+
+  // Seconds the car needed from line `line` to the next one.
+  sectorDuration(carIdx: number, line: number): number | null {
+    const start = this.crossingTime(carIdx, line)
+    const end = this.crossingTime(carIdx, line + 1)
+    return start === null || end === null ? null : end - start
+  }
+
   // Seconds car `behind` is behind car `ahead`, measured at the last line `behind` crossed.
   // Includes whole laps if `behind` is lapped. null if one of the crossings is unknown.
   gap(behindIdx: number, aheadIdx: number): number | null {

@@ -4,6 +4,7 @@ import { extname, resolve, sep } from 'path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { is } from './utils'
 import { DIRECTOR_CHANNEL_PREFIX, OVERLAY_SERVER_PORT, WS_SCOPE_PARAM } from '../shared/types'
+import { IMAGE_CACHE_ROUTE } from './director/carImages'
 
 const PORT = OVERLAY_SERVER_PORT
 
@@ -60,9 +61,15 @@ export class OverlayServer {
   private clients = new Map<WebSocket, ClientScope>()
   private snapshot = new Map<string, unknown>()
   private apiHandler: ApiHandler | null = null
+  private imageFiles: ((file: string) => string | null) | null = null
 
   setApiHandler(handler: ApiHandler): void {
     this.apiHandler = handler
+  }
+
+  // File path of a rendered car or helmet image, null for a name that is not allowed.
+  setImageFiles(lookup: (file: string) => string | null): void {
+    this.imageFiles = lookup
   }
 
   start(): void {
@@ -136,6 +143,11 @@ export class OverlayServer {
       return
     }
 
+    if (url.pathname.startsWith(IMAGE_CACHE_ROUTE)) {
+      await this.serveImage(url.pathname.slice(IMAGE_CACHE_ROUTE.length), res)
+      return
+    }
+
     if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
       this.proxyToDevServer(req, res)
       return
@@ -157,6 +169,20 @@ export class OverlayServer {
       res.end('Dev server unreachable')
     })
     req.pipe(proxyReq)
+  }
+
+  private async serveImage(file: string, res: ServerResponse): Promise<void> {
+    const path = this.imageFiles?.(file)
+    try {
+      if (!path) throw new Error('not allowed')
+      const data = await readFile(path)
+      // The name is a hash of the content, so it never changes.
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' })
+      res.end(data)
+    } catch {
+      res.writeHead(404)
+      res.end('Not found')
+    }
   }
 
   private async serveStatic(pathname: string, res: ServerResponse): Promise<void> {

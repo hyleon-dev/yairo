@@ -367,6 +367,7 @@ export const FLAG_BITS = {
   red: 0x00000010,
   blue: 0x00000020,
   yellowWaving: 0x00000100,
+  oneLapToGreen: 0x00000200,
   greenHeld: 0x00000400,
   caution: 0x00004000,
   cautionWaving: 0x00008000,
@@ -446,6 +447,10 @@ export const SIMULATOR_IDS: readonly SimulatorId[] = ['iracing', 'lmu']
 
 export const DEFAULT_SIMULATOR: SimulatorId = 'iracing'
 
+// Special cameras: the car of the last incident, the leader, the most exciting car.
+export const CAMERA_TARGETS = ['incident', 'leader', 'exciting'] as const
+export type CameraTarget = (typeof CAMERA_TARGETS)[number]
+
 export interface SimFeatures {
   // iRating, Safety Rating and Strength of Field.
   driverRatings: boolean
@@ -459,11 +464,17 @@ export interface SimFeatures {
   penaltyFlags: boolean
   // Hidden in the Control Center, window stays closed. The enabled setting is kept.
   unsupportedOverlays: readonly OverlayId[]
+  // Special cameras the sim switches itself. The director does "leader" itself for the others.
+  cameraTargets: readonly CameraTarget[]
+  // The sim's own UI can be hidden for a clean feed.
+  simUiToggle: boolean
+  // Instant replay from the director (jump, speed, back to live).
+  replay: boolean
 }
 
 export const SIM_FEATURES: Record<SimulatorId, SimFeatures> = {
-  iracing: { driverRatings: true, liveTires: false, pitStopCounts: false, pitStopEstimate: false, trackGrip: true, penaltyFlags: true, unsupportedOverlays: ['damage'] },
-  lmu: { driverRatings: false, liveTires: true, pitStopCounts: true, pitStopEstimate: true, trackGrip: false, penaltyFlags: true, unsupportedOverlays: ['incidents'] }
+  iracing: { driverRatings: true, liveTires: false, pitStopCounts: false, pitStopEstimate: false, trackGrip: true, penaltyFlags: true, unsupportedOverlays: ['damage'], cameraTargets: CAMERA_TARGETS, simUiToggle: true, replay: true },
+  lmu: { driverRatings: false, liveTires: true, pitStopCounts: true, pitStopEstimate: true, trackGrip: false, penaltyFlags: true, unsupportedOverlays: ['incidents'], cameraTargets: [], simUiToggle: false, replay: false }
 }
 
 export function isOverlaySupported(sim: SimulatorId, id: OverlayId): boolean {
@@ -804,14 +815,47 @@ export const IPC = {
   DIRECTOR_EVENTS_GET: 'director:events-get',
   DIRECTOR_EVENT_SHOW: 'director:event-show',
   DIRECTOR_EVENTS_CLEAR: 'director:events-clear',
+  DIRECTOR_REPLAY_EVENTS: 'director:replay-events',
+  DIRECTOR_REPLAY_HIGHLIGHTS: 'director:replay-highlights',
+  DIRECTOR_REPLAY_LIVE: 'director:replay-live',
+  DIRECTOR_MARK: 'director:mark',
+  DIRECTOR_HIGHLIGHT_SET: 'director:highlight-set',
   DIRECTOR_SETTINGS: 'director:settings',
   DIRECTOR_CLASSES: 'director:classes',
   DIRECTOR_CLASSES_GET: 'director:classes-get',
   DIRECTOR_CLASSES_SET: 'director:classes-set',
+  DIRECTOR_PIT_LOSS: 'director:pit-loss',
+  DIRECTOR_PIT_LOSS_GET: 'director:pit-loss-get',
+  DIRECTOR_PIT_LOSS_SET: 'director:pit-loss-set',
+  DIRECTOR_PIT_WINDOW_CAR_SET: 'director:pit-window-car-set',
+  DIRECTOR_PIT_WINDOW_EXTRA_SET: 'director:pit-window-extra-set',
+  DIRECTOR_LIVE_LAP_CAR_SET: 'director:live-lap-car-set',
+  DIRECTOR_STINTS: 'director:stints',
+  DIRECTOR_STINTS_GET: 'director:stints-get',
+  DIRECTOR_STINTS_CAR_SET: 'director:stints-car-set',
+  DIRECTOR_HISTORY: 'director:history',
+  DIRECTOR_HISTORY_CARS_SET: 'director:history-cars-set',
+  DIRECTOR_RIVAL_TOGGLE: 'director:rival-toggle',
+  DIRECTOR_RIVALS_CLEAR: 'director:rivals-clear',
+  DIRECTOR_CAMERA_HOLD_SET: 'director:camera-hold-set',
+  DIRECTOR_TEAM_DRIVERS: 'director:team-drivers',
+  DIRECTOR_SUN_CORRECTION: 'director:sun-correction',
+  DIRECTOR_OBS_STATUS: 'director:obs-status',
+  DIRECTOR_OBS_STATUS_GET: 'director:obs-status-get',
+  DIRECTOR_OBS_CONNECTION_SET: 'director:obs-connection-set',
+  DIRECTOR_OBS_SCENE_SET: 'director:obs-scene-set',
+  DIRECTOR_OBS_RESULT_DISMISS: 'director:obs-result-dismiss',
+  DIRECTOR_SUN_CORRECTION_GET: 'director:sun-correction-get',
+  DIRECTOR_SUN_CORRECTION_SET: 'director:sun-correction-set',
+  DIRECTOR_TEAM_DRIVERS_GET: 'director:team-drivers-get',
+  DIRECTOR_TEAM_DRIVERS_SET: 'director:team-drivers-set',
   DIRECTOR_SETTINGS_GET: 'director:settings-get',
   DIRECTOR_SETTINGS_SET: 'director:settings-set',
   DIRECTOR_STATE_GET: 'director:state-get',
   DIRECTOR_START: 'director:start',
   DIRECTOR_GRAPHIC_SET: 'director:graphic-set',
-  DIRECTOR_OVERLAYS_HIDDEN_SET: 'director:overlays-hidden-set'
+  DIRECTOR_OVERLAYS_HIDDEN_SET: 'director:overlays-hidden-set',
+  DIRECTOR_RESTORE_DISCARD: 'director:restore-discard',
+  DIRECTOR_CAMERA_TARGET: 'director:camera-target',
+  DIRECTOR_SIM_UI_SET: 'director:sim-ui-set'
 } as const

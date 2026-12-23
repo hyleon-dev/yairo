@@ -37,7 +37,7 @@ function Bar({ lap, min, max, side }: BarProps) {
   const share = max > min ? Math.min(1, Math.max(0, (max - lap.time) / (max - min))) : 1
   return (
     <span className="bc-laps-bar-wrap">
-      <span className={`bc-laps-bar ${side}`} style={{ width: `${30 + 70 * share}%` }} />
+      <span className={`bc-laps-bar ${side}`} style={{ transform: `scaleX(${0.3 + 0.7 * share})` }} />
       <span className="bc-laps-time">{lap.pit ? `${formatLapTime(lap.time)} ${m.lapsPit}` : formatLapTime(lap.time)}</span>
     </span>
   )

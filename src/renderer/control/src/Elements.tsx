@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, type RefObject } from 'react'
-import {Info} from "lucide-react";
+import { Check, Info } from 'lucide-react'
 import type { Hint } from '../../../shared/messages'
 import { SimulatorContext } from './simulatorContext'
 
@@ -27,17 +27,38 @@ function useWheelStep(
   }, [ref, value, step, min, max, onChange])
 }
 
+// For a whole feature (overlay on/off). Content options use Checkbox.
 export function ToggleSwitch(
-    {checked, onChange, label}:
-    { checked: boolean, onChange: (checked: boolean) => void, label: string }
+    {checked, onChange, label, hideLabel = false, disabled}:
+    { checked: boolean, onChange: (checked: boolean) => void, label: string, hideLabel?: boolean, disabled?: boolean }
 ) {
   return (
       <label className="checkbox-slide">
-        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}/>
+        <input
+            type="checkbox"
+            role="switch"
+            checked={checked}
+            disabled={disabled}
+            aria-label={hideLabel ? label : undefined}
+            onChange={(e) => onChange(e.target.checked)}
+        />
         <span className="checkbox-slide__box"></span>
-        <span className="checkbox-slide__label">{label}</span>
+        {!hideLabel && <span className="checkbox-slide__label">{label}</span>}
       </label>
   );
+}
+
+export function Checkbox(
+    {checked, onChange, label, disabled}:
+    { checked: boolean, onChange: (checked: boolean) => void, label: string, disabled?: boolean }
+) {
+  return (
+      <label className={`ui-check${disabled ? ' disabled' : ''}`}>
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)}/>
+        <span className="ui-check__box"><Check/></span>
+        <span className="ui-check__label">{label}</span>
+      </label>
+  )
 }
 
 // Info button with every hint that applies to the active sim. Renders nothing if none apply.
@@ -56,14 +77,15 @@ export function InfoHint({text}: { text: string }) {
         <button type="button" className="info-hint-btn" aria-label="Info">
           <Info />
         </button>
-        <textarea className="info-hint-popup" readOnly>{text}</textarea>
+        <textarea className="info-hint-popup" readOnly value={text}/>
       </span>
   )
 }
 
 export function NumberInput(
-    {value, min, max, step = 1, onChange}:
-    { value: number, min?: number, max?: number, step?: number, onChange: (value: number) => void }
+    {value, min, max, step = 1, digits = 0, ariaLabel, onChange}:
+    // digits = minimum digit count, filled with leading zeros.
+    { value: number, min?: number, max?: number, step?: number, digits?: number, ariaLabel?: string, onChange: (value: number) => void }
 ) {
   const ref = useRef<HTMLInputElement>(null)
   useWheelStep(ref, value, step, min, max, onChange)
@@ -73,10 +95,11 @@ export function NumberInput(
       <input
           ref={ref}
           type="number"
+          aria-label={ariaLabel}
           min={min}
           max={max}
           step={step}
-          value={value}
+          value={digits ? String(value).padStart(digits, '0') : value}
           onChange={(e) => onChange(Number(e.target.value))}
       />
       </span>
@@ -84,8 +107,8 @@ export function NumberInput(
 }
 
 export function SuffixNumberInput(
-    {value, suffix, min, max, step = 1, onChange}:
-    { value: number, suffix: string, min?: number, max?: number, step?: number, onChange: (value: number) => void }
+    {value, suffix, min, max, step = 1, ariaLabel, onChange}:
+    { value: number, suffix: string, min?: number, max?: number, step?: number, ariaLabel?: string, onChange: (value: number) => void }
 ) {
   const ref = useRef<HTMLInputElement>(null)
   useWheelStep(ref, value, step, min, max, onChange)
@@ -95,6 +118,7 @@ export function SuffixNumberInput(
       <input
           ref={ref}
           type="number"
+          aria-label={ariaLabel}
           min={min}
           max={max}
           step={step}

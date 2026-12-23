@@ -1,8 +1,10 @@
+import type { ObsConnectionUpdate, ObsStatus } from '../shared/obs'
 import { contextBridge, ipcRenderer } from 'electron'
 import { DIRECTOR_PRESET_CHANNELS, IPC, OVERLAY_PRESET_CHANNELS, overlaySettingsChannel } from '../shared/types'
 import type {
   AnyOverlaySettings,
   AppConfig,
+  CameraTarget,
   ColorCorrectionMode,
   ConnectionStatus,
   DriverStatsData,
@@ -27,7 +29,11 @@ import type {
 import type {
   BattlePair,
   BroadcastGraphicId,
+  DirectorCarStints,
   DirectorClassConfig,
+  PitLossConfig,
+  SunCorrectionConfig,
+  TeamDriversConfig,
   DirectorEvent,
   DirectorFrame,
   DirectorSettings,
@@ -102,6 +108,14 @@ const director = {
 
   clearEvents: (): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_EVENTS_CLEAR),
 
+  // Instant replay in the sim, oldest event first, then back to live.
+  replayEvents: (ids: number[]): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_REPLAY_EVENTS, ids),
+  playHighlights: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_REPLAY_HIGHLIGHTS),
+  replayLive: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_REPLAY_LIVE),
+  // Bookmark event at the current session time, car = car on camera.
+  mark: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_MARK),
+  setHighlight: (id: number, on: boolean): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_HIGHLIGHT_SET, id, on),
+
   // Newest first.
   onEvents: (cb: (log: DirectorEvent[]) => void) => {
     const listener = (_e: Electron.IpcRendererEvent, log: DirectorEvent[]) => cb(log)
@@ -132,12 +146,85 @@ const director = {
     return () => ipcRenderer.removeListener(IPC.DIRECTOR_CLASSES, listener)
   },
 
+  getPitLoss: (): Promise<PitLossConfig> => ipcRenderer.invoke(IPC.DIRECTOR_PIT_LOSS_GET),
+
+  // Manual pit loss of a class on a track. null removes it.
+  setPitLoss: (trackId: number, simName: string, sec: number | null): Promise<PitLossConfig> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_PIT_LOSS_SET, trackId, simName, sec),
+
+  // Only on preset switch. setPitLoss() returns the saved config itself.
+  onPitLoss: (cb: (config: PitLossConfig) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, config: PitLossConfig) => cb(config)
+    ipcRenderer.on(IPC.DIRECTOR_PIT_LOSS, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_PIT_LOSS, listener)
+  },
+
+  // null = the favorite car.
+  setPitWindowCar: (carIdx: number | null): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_PIT_WINDOW_CAR_SET, carIdx),
+  setPitWindowExtra: (sec: number): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_PIT_WINDOW_EXTRA_SET, sec),
+  // null = the camera car.
+  setLiveLapCar: (carIdx: number | null): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_LIVE_LAP_CAR_SET, carIdx),
+  // null = the favorite car.
+  setStintsCar: (carIdx: number | null): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_STINTS_CAR_SET, carIdx),
+  getStints: (): Promise<DirectorCarStints | null> => ipcRenderer.invoke(IPC.DIRECTOR_STINTS_GET),
+  setHistoryCars: (carIdxs: number[] | null): Promise<DirectorState> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_HISTORY_CARS_SET, carIdxs),
+  toggleRival: (carIdx: number): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_RIVAL_TOGGLE, carIdx),
+  clearRivals: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_RIVALS_CLEAR),
+  setCameraHold: (hold: boolean): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_CAMERA_HOLD_SET, hold),
+  obs: {
+    getStatus: (): Promise<ObsStatus> => ipcRenderer.invoke(IPC.DIRECTOR_OBS_STATUS_GET),
+    setConnection: (update: ObsConnectionUpdate): Promise<ObsStatus> => ipcRenderer.invoke(IPC.DIRECTOR_OBS_CONNECTION_SET, update),
+    // Error text, null = switched.
+    setScene: (scene: string): Promise<string | null> => ipcRenderer.invoke(IPC.DIRECTOR_OBS_SCENE_SET, scene),
+    dismissResult: (): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_OBS_RESULT_DISMISS),
+    onStatus: (cb: (status: ObsStatus) => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, status: ObsStatus) => cb(status)
+      ipcRenderer.on(IPC.DIRECTOR_OBS_STATUS, listener)
+      return () => ipcRenderer.removeListener(IPC.DIRECTOR_OBS_STATUS, listener)
+    }
+  },
+  getSunCorrection: (): Promise<SunCorrectionConfig> => ipcRenderer.invoke(IPC.DIRECTOR_SUN_CORRECTION_GET),
+  // Hours added to the time zone estimated for the track. 0 removes it.
+  setSunCorrection: (trackId: number, hours: number): Promise<SunCorrectionConfig> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_SUN_CORRECTION_SET, trackId, hours),
+  onSunCorrection: (cb: (config: SunCorrectionConfig) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, config: SunCorrectionConfig) => cb(config)
+    ipcRenderer.on(IPC.DIRECTOR_SUN_CORRECTION, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_SUN_CORRECTION, listener)
+  },
+  getTeamDrivers: (): Promise<TeamDriversConfig> => ipcRenderer.invoke(IPC.DIRECTOR_TEAM_DRIVERS_GET),
+  // Empty list removes the car.
+  setTeamDrivers: (carNumber: string, names: string[]): Promise<TeamDriversConfig> =>
+    ipcRenderer.invoke(IPC.DIRECTOR_TEAM_DRIVERS_SET, carNumber, names),
+  // Only on preset switch. setTeamDrivers() returns the saved config itself.
+  onTeamDrivers: (cb: (config: TeamDriversConfig) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, config: TeamDriversConfig) => cb(config)
+    ipcRenderer.on(IPC.DIRECTOR_TEAM_DRIVERS, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_TEAM_DRIVERS, listener)
+  },
+  onStints: (cb: (stints: DirectorCarStints | null) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, stints: DirectorCarStints | null) => cb(stints)
+    ipcRenderer.on(IPC.DIRECTOR_STINTS, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_STINTS, listener)
+  },
+
   // groupId null = keep the current camera group.
   focusCamera: (carIdx: number, groupId: number | null = null): Promise<void> =>
     ipcRenderer.invoke(IPC.DIRECTOR_FOCUS_CAMERA, carIdx, groupId),
 
   setOverlaysHidden: (hidden: boolean): Promise<DirectorState> =>
     ipcRenderer.invoke(IPC.DIRECTOR_OVERLAYS_HIDDEN_SET, hidden),
+
+  // Special camera, see CAMERA_TARGETS.
+  focusCameraTarget: (target: CameraTarget): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_CAMERA_TARGET, target),
+
+  // Clean feed: hides the sim's own UI.
+  setSimUiHidden: (hidden: boolean): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_SIM_UI_SET, hidden),
+
+  // Drops the data restored for this session and starts fresh.
+  discardRestored: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_RESTORE_DISCARD),
 
   onState: (cb: (state: DirectorState) => void) => {
     const listener = (_e: Electron.IpcRendererEvent, state: DirectorState) => cb(state)

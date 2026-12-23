@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { X } from 'lucide-react'
 import { PRESET_NAME_MAX_LENGTH } from '../../../shared/types'
 
 export interface ModalAction {
@@ -21,6 +22,54 @@ function buttonClass(variant: ModalAction['variant']): string | undefined {
   if (variant === 'secondary') return 'secondary-btn'
   if (variant === 'danger') return 'danger-btn'
   return undefined
+}
+
+// Window with title and close button. Escape and a click on the backdrop close it.
+// Focus moves into the window on open and back to the opener on close.
+export function ModalShell({
+  title,
+  closeLabel,
+  className,
+  children,
+  onClose
+}: {
+  title: string
+  closeLabel: string
+  className?: string
+  children: ReactNode
+  onClose: () => void
+}) {
+  const titleId = useId()
+  const ref = useRef<HTMLDivElement>(null)
+  useEscape(onClose)
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    ref.current?.focus()
+    return () => opener?.focus()
+  }, [])
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        ref={ref}
+        tabIndex={-1}
+        className={`modal modal-shell ${className ?? ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-shell-head">
+          <h3 id={titleId}>{title}</h3>
+          <button type="button" className="overlay-in-line-button" title={closeLabel} aria-label={closeLabel} onClick={onClose}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
 }
 
 // Escape and a click on the backdrop run onClose.

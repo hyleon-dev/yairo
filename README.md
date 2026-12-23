@@ -1,9 +1,14 @@
 # YAiRO — Yet Another iRacing Overlay
 
-Simple, lightweight overlays for iRacing and Le Mans Ultimate.
-All overlays are also available to use in a browser or as an OBS browser source.
+Overlays for iRacing and Le Mans Ultimate that you place anywhere on your screen, for driving or for your stream. Every overlay also runs in a browser or as an OBS browser source.
 
-No cloud, everything free, everything open-source.
+Free and open source. No account, no cloud.
+
+<!-- Title image: in-game screenshot with several overlays, 1600 × 900, e.g. media/hero.png (npm run dev:document hides real driver names) -->
+
+## Download
+
+Get the Windows installer (`yairo-<version>.exe`) from the [latest release](https://github.com/hyleon-dev/yairo/releases/latest) and run it. YAiRO starts with the Control Center, where you choose your simulator and switch overlays on and off.
 
 ## Supported simulators
 
@@ -12,9 +17,9 @@ No cloud, everything free, everything open-source.
 | [iRacing](https://www.iracing.com) | Nothing to do |
 | [Le Mans Ultimate](https://www.lemansultimate.com) | In LMU: `Settings → Gameplay → Enable Plugins → ON`, then restart LMU completely. The Control Center shows a hint if this is missing. |
 
-Choose your simulator in the Control Center (section "Simulation"). Only the selected simulator is read, there is no auto-detection.
+Choose your simulator with the switch at the top of the Control Center. Only the selected simulator is read, there is no auto-detection.
 
-Every simulator keeps its own settings in [presets](#-presets): overlay positions and sizes, enabled overlays, all overlay options (columns, scale, opacity, ...) and the target lap time. The accent color and the color correction filter are global and apply to all simulators.
+Every simulator keeps its own settings in [presets](#presets): overlay positions and sizes, enabled overlays, all overlay options (columns, scale, opacity, ...) and the target lap time. The accent color and the color correction filter are global and apply to all simulators.
 
 In LMU, all overlays hide automatically while you are in the main menu and come back as soon as you join a session.
 
@@ -24,26 +29,26 @@ Features that only exist in one simulator are marked **(iRacing only)** or **(LM
 
 All overlays can be scaled and their background opacity can be changed.
 
-### 🥇 Standings
+### Standings
 <img src="media/standings.png" width="550" alt="Standings"/>
 
 - Session info
   - Track, session type, remaining time, laps to go, air and track temperature
   - Track grip **(iRacing only)**
   - Real time clock (can be hidden)
-- Multi-Class support
-  - Strength of Field per class **(iRacing only)**
+- Multiclass support
+  - Strength of field per class **(iRacing only)**
 - Choose top cars to be displayed
 - Choose cars around you to be displayed
 - Car info:
-  - Class-position
+  - Class position
   - Number
   - Country flag (can be hidden)
   - Manufacturer logo (can be hidden)
   - Name
   - iRating, estimated iRating change and Safety Rating (can be hidden) **(iRacing only)**
-  - Lap of cars
-  - [Stint laps¹](#-stint-laps) (can be hidden)
+  - Current lap
+  - [Stint laps](#stint-laps) (can be hidden)
   - Gap to leader
   - Average lap time (can be hidden)
   - Best lap time (can be hidden)
@@ -51,23 +56,23 @@ All overlays can be scaled and their background opacity can be changed.
   - Pit stops (can be hidden) **(LMU only)**
   - Penalty flag: a small black flag while a drive-through or stop-and-go penalty is outstanding (can be hidden). Track limit points don't count until they turn into a penalty.
 
-### ↔️ Relative
+### Relative
 <img src="media/relative.png" width="550" alt="Relative"/>
 
-- Multi-Class support
+- Multiclass support
 - Choose cars around you to be displayed
 - Car info:
-  - Class-position
+  - Class position
   - Number
   - Name
   - iRating and Safety Rating (can be hidden) **(iRacing only)**
-  - Lap of cars
-  - [Stint laps¹](#-stint-laps) (can be hidden)
+  - Current lap
+  - [Stint laps](#stint-laps) (can be hidden)
   - Gap to you
   - Average lap time (can be hidden)
   - Last lap time (can be hidden)
 
-### 📊 Telemetry
+### Telemetry
 <img src="media/telemetry.png" width="550" alt="Telemetry"/>
 
 - Rev bar
@@ -79,7 +84,7 @@ All overlays can be scaled and their background opacity can be changed.
 In LMU, the rev bar's shift points are approximated from the car's rev limit, because LMU doesn't provide them.
 While spectating, LMU also shows the inputs and rev bar of the car you are watching **(LMU only)**.
 
-### ⛽ Fuel
+### Fuel
 <img src="media/fuel.png" width="225" alt="Fuel"/>
 
 - Current fuel
@@ -94,12 +99,12 @@ While spectating, LMU also shows the inputs and rev bar of the car you are watch
   - Fuel to fill at the next stop, taken from the pit menu
   - Estimated pit stop time with the current pit menu settings **(LMU only)**
   - Stops until end of race
-- Virtual Energy **(LMU only)**: For cars with Virtual Energy (Hypercar, LMGT3), everything is shown in % VE instead of liters, because VE limits the stint there.
+- Virtual Energy **(LMU only)**: for cars with Virtual Energy (Hypercar, LMGT3), everything is shown in % VE instead of liters, because VE limits the stint there.
 - While spectating, LMU shows the fuel or VE level of the car you are watching **(LMU only)**.
 
 Consumption values appear after the first full lap. A lap you joined in the middle of doesn't count.
 
-### ⏱️ Lap Timer
+### Lap timer
 <img src="media/lap-timer.png" width="225" alt="Lap timer"/>
 
 - Current lap
@@ -110,7 +115,7 @@ Consumption values appear after the first full lap. A lap you joined in the midd
 - Target lap time (only if set)
 - Track limit points and the penalty limit of the server, e.g. `1.50 / 5`. Turns red one point before the limit **(LMU only)**.
 
-### ❌ Incidents **(iRacing only)**
+### Incidents **(iRacing only)**
 <img src="media/incidents.png" width="225" alt="Incidents"/>
 
 - Incidents of current driver
@@ -119,28 +124,27 @@ Consumption values appear after the first full lap. A lap you joined in the midd
 
 LMU has no incident system, so this overlay isn't available there.
 
-### 🗺️ Trackmap
+### Trackmap
 <img src="media/trackmap.png" width="550" alt="Trackmap"/>
 
-- Multi-Class support
+- Multiclass support
 - Cars on track
 - Cars in pit
 - Start/Finish line **(iRacing only)**
 - Track direction **(iRacing only)**
 - LMU: the official track map of the loaded layout, with the pit lane. Cars are placed by their real position on track, and the map is rotated to fill the overlay best **(LMU only)**.
 
-### 🛞 Tires
+### Tires
 <img src="media/tires.png" width="225" alt="Tires"/>
 
 - Tire wear
   - as graphic and number (can be hidden)
 - Tire temperature
 
-iRacing only updates tire data when you are pitting.
-Therefore, in iRacing the overlay is only visible in the pit lane.
+iRacing only updates tire data when you are pitting, so in iRacing the overlay is only visible in the pit lane.
 LMU provides live tire data, so there the overlay is always visible while driving. While spectating it shows the watched car's tires, if LMU provides them (online, other drivers' tires are not available).
 
-### 🏁 Flags
+### Flags
 <img src="media/flags.png" width="225" alt="Flags"/>
 
 - Flags:
@@ -154,14 +158,14 @@ LMU provides live tire data, so there the overlay is always visible while drivin
   - White flag
   - Green flag
 
-### ⏱️ Delta bar
+### Delta bar
 <img src="media/delta-bar.png" width="550" alt="Delta bar"/>
 
-- Delta in comparison to best lap or target lap if set
-- Bar goes up to =/- 9.99 seconds
+- Delta to the best lap, or to the target lap if set
+- The bar goes up to ±9.99 seconds
 - Text can be hidden
 
-### 💥 Damage **(LMU only)**
+### Damage **(LMU only)**
 <img src="media/damage.png" width="225" alt="Damage"/>
 
 - Car seen from above with 8 damage zones (none, light, heavy)
@@ -169,11 +173,12 @@ LMU provides live tire data, so there the overlay is always visible while drivin
 - Warnings for overheating and lost parts
 - Only for your own car, empty while spectating
 
-### 🎬 TV Director
+### TV Director
 
-A broadcast mode for streams: TV style graphics inspired by Formula 1 broadcasts that you add to OBS as browser sources, controlled from a separate director window.
+A broadcast mode for streams: TV style graphics that you add to OBS as browser sources, controlled from a separate director window.
 
-- 16 graphics, e.g. battle with gap trend, driver gaps, head to head, lap times, driver lower third, class leaders, timing tower, event banner, race control feed, track map, session intro and grid / result
+- 26 graphics, e.g. battle with gap trend, driver gaps, head to head, lap times, driver lower third, class leaders, timing tower, event banner, race control feed, track map, session intro and grid / result
+- Own accent color for the graphics, saved per director preset
 - Ready-made 16:9 scenes with all graphics in one OBS source
 - Click a driver to point the in-game camera at them
 - Detects race events (fastest lap, overtakes, new leader, pit stops, flags, winner, retirements) and shows them in the banner automatically or on demand
@@ -182,117 +187,123 @@ A broadcast mode for streams: TV style graphics inspired by Formula 1 broadcasts
 - Stream Deck / HTTP API, e.g. with Bitfocus Companion
 - Works with iRacing and LMU, with a few differences
 
-Open it with the **TV Director** button in the footer of the Control Center. Full documentation: [TV Director](docs/tv-director/README.md)
+Open it with the **TV Director** button in the footer of the Control Center, or start YAiRO with `--director` (e.g. in a desktop shortcut) to open it right away. Full documentation: [TV Director](docs/tv-director/README.md)
 
-### 💾 Presets
+### Presets
 
-Save several setups per simulator, e.g. one for racing and one for streaming, and switch between them in the Control Center (section "Preset").
+Save several setups per simulator, e.g. one for racing and one for streaming, and switch between them in the Control Center ("Preset" at the top).
 
 - A preset holds everything that is stored per simulator: overlay positions and sizes, enabled overlays, all overlay options and the target lap time
 - Every change is saved to the active preset right away, there is no save button. To try out a variant, duplicate the preset first.
 - Create, duplicate, rename and delete presets. Deleted presets go to the recycle bin.
 - Import and export presets to share them with others. Imported presets are checked, invalid values are corrected and unknown data is removed.
-- Each preset is a file named `<name>.<simulator>.yairo`, e.g. `endurance.iracing.yairo`. The folder button opens the preset folder in the Explorer. You can rename or copy the files there, YAiRO picks up the changes.
+- Each preset is a file named `<name>.<simulator>.yairo`, e.g. `endurance.iracing.yairo`. The preset menu lists the file of each preset, "Open folder" in the same menu opens the preset folder in the Explorer. You can rename or copy the files there, YAiRO picks up the changes.
 - When you start the new version for the first time, your current settings become the `Default` preset of each simulator
 
-### ⚙️ Options menu
+### Options menu
 
 The "Options" button in the footer of the Control Center opens the app-wide options:
 
-- [Accent color](#-custom-accent-color)
+- [Accent color](#accent-color)
 - [Color correction filter](#color-correction-filter)
 - Center overlays: moves all overlays to the center of the main screen, e.g. when an overlay got lost off screen. Hidden overlays are moved too, but stay hidden.
 
 Overlays on a disconnected monitor are shown on the main screen automatically. Their saved position stays, so after a restart with the monitor connected again they are back in their old place.
 
-### 🎨 Custom accent color
+### Accent color
 <img src="media/control-center__accent-color-picker.png" width="550" alt="Accent color picker"/>
 
-- Choose color by
+- Choose the color by
   - picker
   - hex value
   - RGB value
+- Opens in place in the options, a preview of the Relative overlay shows the color
+- Applies and saves right away. "Undo" goes back to the color from when the options were opened
 - Reset to default orange
 - Applies to all simulators
 
-### 🔓 Accessibility
+### Accessibility
 
-#### **Color correction filter**
+#### Color correction filter
 
-- Available filter:
+- Filters:
   - Protanopia
   - Deuteranopia
   - Tritanopia
-- Affects control center and overlay-windows, using the URL (e.g. in OBS) does not apply the filter!
+- Applies to the Control Center and the overlay windows. Overlays opened by URL (e.g. in OBS) are not filtered.
 - Applies to all simulators
 
-As I'm not colorblind and I don't know a colorblind person, I can't test this feature properly and relly on feedback. I would appreciate any feedback on this feature!
+I'm not colorblind and don't know anyone who is, so I can't test this feature properly and rely on your feedback. Any feedback on it is very welcome.
 
 ## Notes
 
-### ⚠️ Stint Laps
-Neither iRacing nor LMU provide this info. It is calculated internally from tracked laps.
-But when the program is not running (e.g. in 24hr races when you turn off your pc) and in the meantime the car pits,
-it is not tracked and the stint laps will continue to rise when you reconnect and start YAiRO.
+### Stint laps
+Neither iRacing nor LMU provide this info. YAiRO counts the laps itself.
+If YAiRO is not running while the car pits (e.g. you turn off your PC during a 24h race), the stop is missed and the stint laps keep counting up after you start YAiRO again.
 
-### ⚠️ Car numbers in LMU
+### Car numbers in LMU
 In LMU the car number belongs to the livery. Online, several drivers often use the same official livery, so the same number can appear more than once in the standings. This is how LMU reports it.
 
 ## Planned features
 
-- **More Overlays** - Weather, Radar (as far as possible), ...
-- **More Games** - Assetto Corsa Games, ...
-- **Customizability** - Choose colors, fonts, reorder columns, ...
+- **More overlays**: weather, radar (as far as the sims allow), ...
+- **More sims**: Assetto Corsa games, ...
+- **More customization**: colors, fonts, column order, ...
 
 ## Requirements
 
 - Windows
 - [iRacing](https://www.iracing.com) or [Le Mans Ultimate](https://www.lemansultimate.com)
-- For Development: Node.js 18+
+- For development: Node.js 18+
 
-## Development and Build (WIP)
+## Development and build
 
-#### Install dependencies
+### Install dependencies
 
 ```bash
 npm install
 ```
 
-#### Run the App
+### Run the app
 
 Run the app in normal mode:
 ```bash
 npm run dev
 ```
 
-Run the app with mockup data (works for iRacing and LMU, depending on the selected simulator):
+Run the app and open the TV director right away:
+```bash
+npm run dev:director
+```
+
+Run the app with mock data (works for iRacing and LMU, depending on the selected simulator):
 ```bash
 npm run dev:mock
 ```
 
-Run the app with enabled screenshot function and randomized driver names:
+Run the app with the screenshot function and random driver names:
 ```bash
 npm run dev:document
 ```
 
-#### Utilities
+### Utilities
 
-Dump current iRacing SDK data into JSON
+Dump current iRacing SDK data into JSON:
 ```bash
 npm run dump:iracing
 ```
 
-Dump current LMU shared memory data into JSON (and the LMU track maps)
+Dump current LMU shared memory data into JSON (and the LMU track maps):
 ```bash
 npm run dump:lmu
 ```
 
-Regenerate the LMU shared memory offsets after an LMU update changed its headers (needs the MSVC Build Tools)
+Regenerate the LMU shared memory offsets after an LMU update changed its headers (needs the MSVC Build Tools):
 ```bash
-npm run lmu:gen-offsets
+npm run build:lmu-offsets
 ```
 
-#### Build `.exe`
+### Build the installer
 
 ```bash
 npm run build:win

@@ -354,12 +354,15 @@ function buildSession(
 
   return {
     sessionNum: scoring.session,
+    // LMU has no session ID. A new event with the same settings gets the same key (live check 29.11.2026).
+    sessionKey: `${scoring.trackName}|${scoring.session}|${scoring.serverName}`,
     sessionType: sessionType(scoring.session),
     trackId: -1,
     trackName: scoring.trackName,
     trackLengthM: scoring.lapDist,
     sessionTimeSec: scoring.currentET,
     timeRemainSec: scoring.sessionTimeRemaining >= 0 ? scoring.sessionTimeRemaining : null,
+    timeOfDaySec: scoring.timeOfDay,
     lapsRemain: hasLapLimit(scoring.maxLaps) ? Math.max(0, scoring.maxLaps - (leader?.totalLaps ?? 0)) : null,
     lapsTotal: hasLapLimit(scoring.maxLaps) ? scoring.maxLaps : null,
     state: sessionState(frame),
@@ -468,6 +471,7 @@ function buildCars(
         lapDistPct: wrapLapDistPct(extrapolatedLapDist(vehicle, telemetry, scoring.currentET), scoring.lapDist),
         onPitRoad: vehicle.inPits,
         tireCompound: telemetry?.frontTireCompoundIndex ?? -1,
+        tireCompoundName: telemetry?.frontTireCompoundName || undefined,
         gapToLeaderSec: vehicle.timeBehindLeader,
         bestLapTime: vehicle.bestLapTime,
         lastLapTime: vehicle.lastLapTime,

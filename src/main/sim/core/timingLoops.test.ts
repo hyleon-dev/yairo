@@ -129,4 +129,27 @@ describe('TimingLoops', () => {
     drive(loops, [a, b], 0, 40)
     expect(loops.gap(2, 1)).toBeNull()
   })
+
+  it('reports the last line and the time of each sector', () => {
+    const loops = new TimingLoops(100)
+    const car = { carIdx: 1, distance: 0.2, lapTimeSec: 100 }
+    drive(loops, [car], 0, 10)
+    const line = loops.lastLine(1)!
+    expect(line).toBe(Math.floor(car.distance * 100))
+    // 100 sectors on a 100 s lap: one second each.
+    expect(loops.sectorDuration(1, line - 2)).toBeCloseTo(1, 3)
+    expect(loops.crossingTime(1, line)).not.toBeNull()
+    expect(loops.sectorDuration(1, line)).toBeNull()
+    expect(loops.lastLine(9)).toBeNull()
+  })
+
+  it('finds where a car was some seconds ago', () => {
+    const loops = new TimingLoops(100)
+    const car = { carIdx: 1, distance: 0.2, lapTimeSec: 100 }
+    const now = drive(loops, [car], 0, 60)
+    // 30 s ago on a 100 s lap = 0.3 laps back.
+    expect(loops.positionAt(1, now - 30)).toBeCloseTo((car.distance - 0.3) % 1, 1)
+    // Before the first kept crossing.
+    expect(loops.positionAt(1, now - 500)).toBeNull()
+  })
 })

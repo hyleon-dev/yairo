@@ -159,7 +159,8 @@ function hasOverlayData(
   }
 }
 
-function renderOverlayContent(
+// Also used by the preview in the Control Center.
+export function renderOverlayContent(
   id: OverlayId,
   telemetry: TelemetryData | null,
   standings: StandingsData | null,

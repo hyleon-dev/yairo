@@ -20,12 +20,14 @@ function key(a: number, b: number): string {
   return a < b ? `${a}-${b}` : `${b}-${a}`
 }
 
-// Gap histories for the battle pair and for the focus driver with the cars around them.
+// Gap histories for the battle pair, the focus driver with the cars around them and the favorite with its rivals.
 export class BattleTracker {
   private pair: BattlePair | null = null
   private focusCarIdx: number | null = null
   private trendLaps = 3
   private neighbors: Neighbors = { ahead: null, behind: null }
+  private favoriteCarIdx: number | null = null
+  private rivalCarIdxs: number[] = []
   private histories = new Map<string, PairHistory>()
 
   // Ahead/behind comes from the live race order, so it matches the positions and only
@@ -39,6 +41,15 @@ export class BattleTracker {
     this.pair = pair
     this.focusCarIdx = focusCarIdx
     this.trendLaps = trendLaps
+  }
+
+  setRivals(favoriteCarIdx: number | null, rivalCarIdxs: number[]): void {
+    this.favoriteCarIdx = favoriteCarIdx
+    this.rivalCarIdxs = favoriteCarIdx === null ? [] : rivalCarIdxs.filter((carIdx) => carIdx !== favoriteCarIdx)
+  }
+
+  get trendLapCount(): number {
+    return this.trendLaps
   }
 
   get focus(): number | null {
@@ -90,8 +101,17 @@ export class BattleTracker {
     }
   }
 
+  // Favorite against each rival, in the order of the rivals.
+  buildRivals(): { carIdx: number; battle: DirectorBattle }[] {
+    const favorite = this.favoriteCarIdx
+    if (favorite === null) return []
+    return this.rivalCarIdxs.map((carIdx) => ({ carIdx, battle: this.build(carIdx, favorite) }))
+  }
+
   private watchedPairs(): [number, number][] {
     const pairs: [number, number][] = []
+    const favorite = this.favoriteCarIdx
+    if (favorite !== null) for (const rival of this.rivalCarIdxs) pairs.push([rival, favorite])
     if (this.pair) pairs.push([this.pair.aCarIdx, this.pair.bCarIdx])
     if (this.focusCarIdx !== null) {
       if (this.neighbors.ahead !== null) pairs.push([this.neighbors.ahead, this.focusCarIdx])

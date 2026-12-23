@@ -1,0 +1,920 @@
+/* Shared base for the Control Center and the TV director window (body.control-window).
+   Selectors use :where() so window and component styles can override them with one class. */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+}
+
+body.control-window {
+  /* Graphite ramp. The overlays do not use these three, so the preview stays true. */
+  --colors-background: #141518;
+  --color-surface: #22252a;
+  --color-border: #30343a;
+
+  --ui-bg: #141518;
+  --ui-raised: #1a1c20;
+  --ui-surface: #22252a;
+  --ui-surface-hover: #2a2d33;
+  --ui-line: rgba(232, 234, 238, 0.08);
+  --ui-line-strong: rgba(232, 234, 238, 0.14);
+  --ui-text: #e8eaee;
+  --ui-text-2: #a7abb3;
+  --ui-text-3: #7c818a;
+  --ui-ink: #141518;
+  /* The accent is free to choose. The lightness is limited so it stays visible on graphite. */
+  --ui-accent: oklch(from var(--color-accent) clamp(0.64, l, 0.84) c h);
+  --ui-live: #5fbf87;
+  --ui-on-air: #e5484d;
+  --ui-warn: #d9a441;
+  --ui-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-fast: 120ms;
+
+  height: 100%;
+  margin: 0;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  color-scheme: dark;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+body.control-window #root {
+  height: 100%;
+}
+
+:where(.control-window) :is(button, input, textarea, select) {
+  font-family: inherit;
+}
+
+:where(.control-window) :is(button, input, textarea, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--ui-text);
+  outline-offset: 2px;
+}
+
+:where(.control-window) * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-line-strong) transparent;
+}
+
+/* --- type ---------------------------------------------------------------------- */
+
+:where(.control-window) h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+:where(.control-window) h2 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+:where(.control-window) h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+:where(.control-window) .hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-3);
+}
+
+/* --- app shell ----------------------------------------------------------------- */
+
+:where(.control-window) .app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+:where(.control-window) .app-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+:where(.control-window) .app-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--ui-line);
+}
+
+/* --- buttons ------------------------------------------------------------------- */
+
+/* Main action: light with dark text. */
+:where(.control-window) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--ui-text);
+  color: var(--ui-ink);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease),
+    color var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) button:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+:where(.control-window) button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+:where(.control-window) button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:where(.control-window) button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.5;
+  flex-shrink: 0;
+}
+
+:where(.control-window) .secondary-btn {
+  border-color: var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-weight: 400;
+}
+
+:where(.control-window) .secondary-btn:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+}
+
+:where(.control-window) .danger-btn {
+  background: #c93a3f;
+  color: #ffffff;
+}
+
+:where(.control-window) .danger-btn:hover:not(:disabled) {
+  background: #b53136;
+}
+
+/* Quiet icon button, used in rows and toolbars. */
+:where(.control-window) .overlay-in-line-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-text-2);
+  font-weight: 400;
+}
+
+:where(.control-window) .overlay-in-line-button:hover:not(:disabled) {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+:where(.control-window) .text-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-text-2);
+  font-weight: 400;
+}
+
+:where(.control-window) .text-btn:hover:not(:disabled) {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+/* --- status -------------------------------------------------------------------- */
+
+:where(.control-window) .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ui-text-2);
+  white-space: nowrap;
+}
+
+:where(.control-window) .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid var(--ui-text-3);
+}
+
+:where(.control-window) .status.ok .status-dot {
+  border-color: var(--ui-live);
+  background: var(--ui-live);
+}
+
+/* --- banners ------------------------------------------------------------------- */
+
+:where(.control-window) .update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-raised);
+  font-size: 13px;
+}
+
+:where(.control-window) .update-banner.warning {
+  border-color: rgba(217, 164, 65, 0.35);
+}
+
+:where(.control-window) .update-banner-link {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-text);
+  font-weight: 400;
+}
+
+:where(.control-window) .update-banner-link:hover:not(:disabled) {
+  background: var(--ui-surface);
+}
+
+:where(.control-window) .news-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* --- inputs -------------------------------------------------------------------- */
+
+:where(.control-window) input[type='number'],
+:where(.control-window) input[type='text'] {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) input[type='number']:hover,
+:where(.control-window) input[type='text']:hover {
+  border-color: var(--ui-line-strong);
+}
+
+:where(.control-window) input[type='number']:focus-visible,
+:where(.control-window) input[type='text']:focus-visible {
+  outline: none;
+  border-color: var(--ui-text-2);
+}
+
+:where(.control-window) input[type='number']::-webkit-outer-spin-button,
+:where(.control-window) input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+:where(.control-window) .input-wrap input[type='number'] {
+  width: 56px;
+}
+
+:where(.control-window) .input-suffix-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+:where(.control-window) .input-suffix-wrap input[type='number'] {
+  width: 64px;
+  padding-right: 24px;
+}
+
+:where(.control-window) .input-suffix {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ui-text-3);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* --- switch -------------------------------------------------------------------- */
+
+:where(.control-window) .checkbox-slide {
+  /* Anchors the hidden input, else it escapes scroll containers and scrolls the page. */
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: fit-content;
+  font-size: 13px;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+/* Hidden but still reachable with the keyboard. */
+:where(.control-window) .checkbox-slide input,
+:where(.control-window) .ui-check input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:where(.control-window) .checkbox-slide__box {
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--ui-surface-hover);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+  transition: background-color var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) .checkbox-slide__box::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ui-text-2);
+  transition: transform var(--ui-fast) var(--ui-ease), background-color var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) .checkbox-slide input:checked + .checkbox-slide__box {
+  background: var(--ui-accent);
+  box-shadow: none;
+}
+
+:where(.control-window) .checkbox-slide input:checked + .checkbox-slide__box::after {
+  transform: translateX(14px);
+  background: var(--ui-ink);
+}
+
+:where(.control-window) .checkbox-slide input:focus-visible + .checkbox-slide__box {
+  outline: 2px solid var(--ui-text);
+  outline-offset: 2px;
+}
+
+:where(.control-window) .checkbox-slide input:disabled + .checkbox-slide__box {
+  opacity: 0.45;
+}
+
+:where(.control-window) .checkbox-slide__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- checkbox ------------------------------------------------------------------ */
+
+:where(.control-window) .ui-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+
+:where(.control-window) .ui-check.disabled {
+  color: var(--ui-text-3);
+  cursor: default;
+}
+
+:where(.control-window) .ui-check__box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 4px;
+  background: var(--ui-bg);
+  color: transparent;
+  transition: background-color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) .ui-check__box svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.5;
+}
+
+:where(.control-window) .ui-check:hover:not(.disabled) .ui-check__box {
+  border-color: var(--ui-text-3);
+}
+
+:where(.control-window) .ui-check input:checked + .ui-check__box {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+  color: var(--ui-ink);
+}
+
+:where(.control-window) .ui-check input:focus-visible + .ui-check__box {
+  outline: 2px solid var(--ui-text);
+  outline-offset: 2px;
+}
+
+:where(.control-window) .ui-check.disabled .ui-check__box {
+  opacity: 0.45;
+}
+
+:where(.control-window) .ui-check__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- info hint ----------------------------------------------------------------- */
+
+:where(.control-window) .info-hint {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+:where(.control-window) .info-hint-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ui-text-3);
+  cursor: help;
+}
+
+:where(.control-window) .info-hint-btn:hover:not(:disabled) {
+  background: none;
+  color: var(--ui-text);
+}
+
+:where(.control-window) .info-hint-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Fixed and anchored to the button, so scroll areas do not cut it off. */
+:where(.control-window) .info-hint-popup {
+  position: fixed;
+  position-anchor: --info-hint;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  z-index: 200;
+  width: 260px;
+  margin: 4px 0;
+  padding: 8px 12px;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 8px;
+  background: var(--ui-surface);
+  color: var(--ui-text-2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) .info-hint:is(:hover, :focus-within) .info-hint-btn {
+  anchor-name: --info-hint;
+}
+
+:where(.control-window) .info-hint:is(:hover, :focus-within) .info-hint-popup {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* --- dropdown ------------------------------------------------------------------ */
+
+/* The open list hangs on the trigger and the corners where they meet stay square. */
+:where(.control-window) .dropdown {
+  position: relative;
+}
+
+:where(.control-window) .dropdown-trigger {
+  justify-content: flex-start;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-weight: 400;
+  text-align: left;
+}
+
+:where(.control-window) .dropdown-trigger:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+}
+
+:where(.control-window) .dropdown-trigger:active:not(:disabled) {
+  transform: none;
+}
+
+:where(.control-window) .dropdown.open .dropdown-trigger {
+  border-color: var(--ui-line-strong);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+:where(.control-window) .dropdown.open-up .dropdown-trigger {
+  border-radius: 0 0 8px 8px;
+}
+
+:where(.control-window) .dropdown-value {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  /* Widest label without an outer width, may shrink below it with one. */
+  grid-template-columns: minmax(0, max-content);
+}
+
+:where(.control-window) .dropdown-value-label {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+:where(.control-window) .dropdown-value-label.selected {
+  visibility: visible;
+}
+
+:where(.control-window) .dropdown-chevron {
+  color: var(--ui-text-3);
+  transition: transform var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) .dropdown.open .dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+:where(.control-window) .dropdown-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 50;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+  border: 1px solid var(--ui-line-strong);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  background: var(--ui-surface);
+}
+
+:where(.control-window) .dropdown.open-up .dropdown-list {
+  top: auto;
+  bottom: 100%;
+  border-top: 1px solid var(--ui-line-strong);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+
+:where(.control-window) .dropdown-option {
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.control-window) .dropdown-option.highlighted {
+  background: var(--ui-surface-hover);
+}
+
+:where(.control-window) .dropdown-option.selected {
+  color: var(--ui-accent);
+}
+
+:where(.control-window) .dropdown-option.disabled {
+  color: var(--ui-text-3);
+  cursor: default;
+}
+
+/* --- preset picker ------------------------------------------------------------- */
+
+:where(.control-window) .preset-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+:where(.control-window) .preset-picker > .update-banner {
+  flex-basis: 100%;
+}
+
+/* Trigger and menu join like the dropdown, so the menu is as wide as the trigger. */
+:where(.control-window) .preset-menu-root {
+  position: relative;
+  flex: 0 1 288px;
+  min-width: 200px;
+}
+
+:where(.control-window) .preset-trigger {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0 8px 0 12px;
+  border-color: var(--ui-line);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-weight: 400;
+  text-align: left;
+}
+
+:where(.control-window) .preset-trigger:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+}
+
+:where(.control-window) .preset-trigger:active:not(:disabled) {
+  transform: none;
+}
+
+:where(.control-window) .preset-menu-root.open .preset-trigger {
+  border-color: var(--ui-line-strong);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+:where(.control-window) .preset-menu-root.open .dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+:where(.control-window) .preset-trigger-label {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--ui-text-3);
+}
+
+:where(.control-window) .preset-trigger-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.control-window) .preset-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  padding: 4px;
+  border: 1px solid var(--ui-line-strong);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  background: var(--ui-surface);
+}
+
+/* Five presets visible, the actions below always stay in view. */
+:where(.control-window) .preset-menu-presets {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+:where(.control-window) .preset-menu-separator {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--ui-line);
+}
+
+:where(.control-window) .preset-menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font-weight: 400;
+  text-align: left;
+}
+
+:where(.control-window) .preset-menu-item svg {
+  color: var(--ui-text-3);
+}
+
+:where(.control-window) .preset-menu-item:hover:not(:disabled),
+:where(.control-window) .preset-menu-item:focus {
+  outline: none;
+  background: var(--ui-surface-hover);
+  color: var(--ui-text);
+}
+
+:where(.control-window) .preset-menu-item:active:not(:disabled) {
+  transform: none;
+}
+
+:where(.control-window) .preset-menu-item:disabled {
+  opacity: 1;
+  color: var(--ui-text-3);
+}
+
+/* Red only on hover, so it does not read as "on air" in the director. */
+:where(.control-window) .preset-menu-item.danger:is(:hover, :focus) {
+  background: rgba(229, 72, 77, 0.12);
+  color: #f0787c;
+}
+
+:where(.control-window) .preset-menu-item.danger:is(:hover, :focus) svg {
+  color: inherit;
+}
+
+:where(.control-window) .preset-menu-preset {
+  height: 44px;
+}
+
+:where(.control-window) .preset-menu-check {
+  display: flex;
+  width: 16px;
+  flex-shrink: 0;
+}
+
+/* Neutral, because the accent can look like the director's on air red. */
+:where(.control-window) .preset-menu-check svg {
+  color: var(--ui-text);
+}
+
+:where(.control-window) .preset-menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:where(.control-window) .preset-menu-name,
+:where(.control-window) .preset-menu-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.control-window) .preset-menu-preset[aria-checked='true'] .preset-menu-name {
+  color: var(--ui-text);
+}
+
+:where(.control-window) .preset-menu-file {
+  font-family: var(--ui-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-text-3);
+}
+
+/* --- modals -------------------------------------------------------------------- */
+
+:where(.control-window) .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 9, 11, 0.6);
+  animation: ui-fade var(--ui-fast) var(--ui-ease);
+}
+
+:where(.control-window) .modal {
+  max-height: 100%;
+  padding: 20px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 12px;
+  background: var(--ui-raised);
+  animation: ui-rise 160ms var(--ui-ease);
+}
+
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+:where(.control-window) .dialog-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, 100%);
+}
+
+:where(.control-window) .dialog-modal p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-text-2);
+}
+
+:where(.control-window) .dialog-modal .dialog-modal-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-3);
+}
+
+:where(.control-window) .dialog-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ui-text-2);
+}
+
+:where(.control-window) .dialog-modal-field input[type='text'] {
+  height: 32px;
+}
+
+:where(.control-window) .dialog-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Window with title bar and close button, see ModalShell. */
+:where(.control-window) .modal-shell {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+:where(.control-window) .modal-shell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+:where(.control-window) .modal-shell-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+:where(.control-window) .modal-shell:focus-visible {
+  outline: none;
+}

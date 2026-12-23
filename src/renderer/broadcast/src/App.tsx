@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { hexToRgbTriplet, readableTextOn } from '../../../shared/color'
 import {
   BROADCAST_GRAPHICS,
+  DEFAULT_BROADCAST_ACCENT,
   BROADCAST_SCENE_SIZE,
   BROADCAST_SCENES,
   fitScale,
@@ -29,10 +31,20 @@ function useViewport(): { width: number; height: number } {
   return viewport
 }
 
+function useAccentColor(hex: string): void {
+  useEffect(() => {
+    const style = document.documentElement.style
+    style.setProperty('--bc-accent', hex)
+    style.setProperty('--bc-accent-rgb', hexToRgbTriplet(hex))
+    style.setProperty('--bc-on-accent', readableTextOn(hex, '#0f0f10', '#ffffff'))
+  }, [hex])
+}
+
 export default function App() {
   const bridge = useDirectorBridge()
   const cameraWindow = useCameraWindow(bridge)
   const viewport = useViewport()
+  useAccentColor(bridge.settings?.graphics?.accentColor ?? DEFAULT_BROADCAST_ACCENT)
 
   if (scene) {
     return (

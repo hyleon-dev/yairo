@@ -26,4 +26,21 @@ describe('LapHistory', () => {
     history.update(tick(6, 91))
     expect(history.get(1).map((entry) => entry.pit)).toEqual([true, false])
   })
+
+  it('keeps the laps through export and import', () => {
+    const history = new LapHistory()
+    history.update(tick(4, 90))
+    history.update(tick(5, 89.5))
+    const restored = new LapHistory()
+    restored.importState(history.exportState())
+    expect(restored.get(1)).toEqual([{ lap: 5, time: 89.5, pit: false }])
+  })
+
+  it('does not add the last saved lap again after an import', () => {
+    const history = new LapHistory()
+    history.importState([[1, [{ lap: 5, time: 89.5, pit: false }]]])
+    history.update(tick(5, 89.5))
+    history.update(tick(6, 90.2))
+    expect(history.get(1).map((entry) => entry.lap)).toEqual([5, 6])
+  })
 })

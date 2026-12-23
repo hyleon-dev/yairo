@@ -10,18 +10,15 @@ export function licBadgeStyle(colorHex: string): CSSProperties {
   const { r, g, b } = hexToRgb(colorHex)
   return {
     color: colorHex,
-    backgroundColor: `rgba(${r}, ${g}, ${b}, 0.18)`,
-    borderColor: `rgba(${r}, ${g}, ${b}, 0.55)`
+    backgroundColor: `rgba(${r}, ${g}, ${b}, 0.08)`,
+    borderColor: `rgba(${r}, ${g}, ${b}, 0.4)`
   }
 }
 
-// Gradient in the position column (col-pos, first column in Standings/Relative),
-// matching the car class color provided by the SDK (Driver.CarClassColor)
-export function classPositionGradient(colorHex: string): CSSProperties {
-  const { r, g, b } = hexToRgb(colorHex)
-  return {
-    background: `linear-gradient(90deg, rgba(${r}, ${g}, ${b}, 0.35) 0%, rgba(${r}, ${g}, ${b}, 0) 100%)`
-  }
+// Strip at the left edge of the position column (col-pos in Standings/Relative)
+// in the car class color (Driver.CarClassColor).
+export function classPositionStrip(colorHex: string): CSSProperties {
+  return { boxShadow: `inset 4px 0 0 ${colorHex}` }
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {

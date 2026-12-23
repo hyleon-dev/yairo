@@ -72,7 +72,8 @@ function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
       lapsCompleted,
       stintLaps: stintLaps(car.carIdx, lapsCompleted),
       lapDistPct: car.lapDistPct,
-      gapToLeaderSec: car.gapToLeaderSec,
+      // iRacing sends -1 to spectators. Then the gap from the last line crossing.
+      gapToLeaderSec: car.gapToLeaderSec >= 0 ? car.gapToLeaderSec : (official?.gapToLeaderSec ?? -1),
       bestLapTime,
       isPlayer: car.carIdx === snap.focusCarIdx,
       classId: car.classId,
@@ -101,7 +102,7 @@ function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
   }
 
   return Array.from(rowsByClass.entries()).map(([classId, classRows]) => {
-    const drivers = isRace ? buildRacePositions(classRows) : buildTimeRanking(classRows)
+    const drivers = isRace ? withClassGaps(buildRacePositions(classRows)) : buildTimeRanking(classRows)
 
     // Fastest valid best-lap time WITHIN this class
     const classFastestLapTime = Math.min(...drivers.map((d) => d.bestLapTime).filter((t) => t > 0))
@@ -170,6 +171,18 @@ export function buildStandings(snap: SimSnapshot, window: StandingsWindow): Stan
     grip: session.grip,
     classes
   }
+}
+
+// Sim gaps may count to the overall leader (LMU always, iRacing unverified). Subtracting the class
+// leader's gap gives the class gap in both cases. Unknown gaps stay -1, never the overall value.
+export function classRelativeGaps(gaps: number[]): number[] {
+  const leaderGap = gaps[0] ?? -1
+  return gaps.map((gap) => (gap < 0 || leaderGap < 0 ? -1 : Math.max(0, gap - leaderGap)))
+}
+
+function withClassGaps(drivers: DriverStanding[]): DriverStanding[] {
+  const gaps = classRelativeGaps(drivers.map((d) => d.gapToLeaderSec))
+  return drivers.map((d, i) => ({ ...d, gapToLeaderSec: gaps[i] }))
 }
 
 // iRacing's official Strength-of-Field formula

@@ -9,6 +9,7 @@ import type {
   WeekendInfo
 } from './irsdkTypes'
 import { FLAG_BITS } from '../../../shared/types'
+import type { SimReplayCommand } from '../snapshot'
 
 // Simulated race session for local dev without iRacing running (see
 // "npm run dev:mock", IRSDK_MOCK=1 in iracingSource.ts).
@@ -16,12 +17,16 @@ import { FLAG_BITS } from '../../../shared/types'
 // else on TelemetryVarList/DriverInfo/WeekendInfo/SessionList stays empty,
 // hence the "as unknown as" casts below.
 // Kept simple on purpose: no session changes, own car driven unless IRSDK_MOCK_SPECTATE=1.
+// IRSDK_MOCK_TEAM=1 ("npm run dev:mock-team") simulates a team race with driver changes.
 // For the TV director: two classes, a few cars with pit stops, a short parade
 // before the green flag and a camera that moves through the field.
 
 const TRACK_ID = 239 // Autodromo Nazionale Monza (GP layout), see trackmaps/data.json
 const TRACK_LENGTH_M = 5793
-const SESSION_DURATION_SEC = 30 * 60
+const TEAM_RACE = process.env.IRSDK_MOCK_TEAM === '1'
+// Team mode: a 6 h race into the night, for the race clock.
+const SESSION_DURATION_SEC = TEAM_RACE ? 6 * 3600 : 30 * 60
+const START_TIME_OF_DAY_SEC = TEAM_RACE ? 21 * 3600 + 5 * 60 : 15 * 3600
 const PLAYER_CAR_IDX = 0
 
 const AVG_SPEED_MPS = 45 // ~162 km/h avg, plausible for a GT3
@@ -95,6 +100,31 @@ const DRIVER_CAR_SCREEN_NAMES = [
   'Honda Civic Type R TCR'
 ]
 
+// Real iRacing car folders (same order as the names), so the local render server draws them.
+const DRIVER_CAR_PATHS = [
+  'ferrari296gt3',
+  'bmwm4gt3',
+  'mercedesamgevogt3',
+  'fordmustanggt3',
+  'porsche992rgt3',
+  'audir8lmsevo2gt3',
+  'mclaren720sgt3',
+  'chevyvettez06rgt3',
+  'lamborghinievogt3',
+  'amvantageevogt3',
+  'toyotagr86',
+  'mx52016',
+  'rufrt12r track',
+  'specracer',
+  'hyundaielantracn7',
+  'hondacivictyper'
+]
+const DESIGN_COLORS = ['e8401a', 'ffffff', '111111', '1e5bd6', 'f2c200', '1aa34a', '9b2fd0', 'ff7a00']
+
+function designColors(seed: number): string {
+  return [0, 3, 5].map((step) => DESIGN_COLORS[(seed + step) % DESIGN_COLORS.length]).join(',')
+}
+
 // Cycles through the flags every FLAG_CYCLE_INTERVAL_SEC seconds.
 const FLAG_CYCLE = [
   0,
@@ -113,6 +143,25 @@ const FLAG_CYCLE_INTERVAL_SEC = 6
 
 // IRSDK_MOCK_SPECTATE=1: watch instead of drive, e.g. to test the TV director camera.
 const SPECTATING = process.env.IRSDK_MOCK_SPECTATE === '1'
+const LIVE_PICTURE_DELAY_SEC = 1
+// IRSDK_MOCK_TEAM=1: team race, every car pits regularly and changes the driver at each stop.
+const TEAM_MATES = ['Max Weber', 'Sofia Lindqvist', 'Kenji Watanabe', 'Clara Dubois', 'Marco Bianchi', 'Hannah Fischer']
+// Some cars report the new driver only this long after the stop, like iRacing sometimes does.
+const LATE_DRIVER_CHANGE_SEC = 10
+// Team race only: green flag with one caution, a rain shower and tire wear, for the history charts.
+const TEAM_CAUTION_SEC: [number, number] = [360, 420]
+// Seconds after the caution start: lucky dog, first wave around (one more car each second), end of line.
+const PACE_FREE_PASS_SEC = 5
+const PACE_WAVE_AROUND_SEC = 10
+const PACE_END_OF_LINE_SEC = 20
+const PACE_END_OF_LINE_CAR_IDX = 2
+const ONE_TO_GO_SEC = 20
+// irsdk_PaceFlags.
+const PACE_FLAG_END_OF_LINE = 0x01
+const PACE_FLAG_FREE_PASS = 0x02
+const PACE_FLAG_WAVED_AROUND = 0x04
+const TEAM_RAIN_SEC: [number, number] = [480, 720]
+const TIRE_WEAR_SEC_PER_LAP = 0.06
 
 const SECOND_CLASS_FROM_CAR_IDX = 10
 const PARADE_SEC = 8
@@ -154,6 +203,12 @@ interface FakeDriverState {
   bestLapTime: number
   pitStopRemainingSec: number
   tireCompound: number
+  p2pRemainingSec: number
+  teamName: string
+  teamDrivers: string[]
+  teamDriverIdx: number
+  driverChangeInSec: number | null
+  stintLaps: number
 }
 
 function licInfoFor(iRating: number): { licString: string; licColor: number } {
@@ -190,7 +245,14 @@ function createDrivers(): FakeDriverState[] {
       lastLapTime: -1,
       bestLapTime: -1,
       pitStopRemainingSec: 0,
-      tireCompound: 0
+      tireCompound: 0,
+      p2pRemainingSec: 200,
+      teamName: carIdx % 3 === 0 ? `${name.split(' ')[1]} Endurance Racing Motorsport` : `Team ${name.split(' ')[1]}`,
+      // Two or three drivers per car.
+      teamDrivers: [name, TEAM_MATES[carIdx % TEAM_MATES.length], ...(carIdx % 2 === 0 ? [TEAM_MATES[(carIdx + 3) % TEAM_MATES.length]] : [])],
+      teamDriverIdx: 0,
+      driverChangeInSec: null,
+      stintLaps: 0
     }
   })
 }
@@ -233,8 +295,34 @@ export class FakeIRacingSDK {
     return true
   }
 
+  // Spectating: the picture runs through the replay system, 1 s behind the data like in iRacing.
+  // Replay commands of the TV director move it. null = live.
+  private replayTimeSec: number | null = null
+  private replaySpeed = 1
+
+  replay(command: SimReplayCommand): void {
+    if (!SPECTATING) return
+    if (command.action === 'live') {
+      this.replayTimeSec = null
+      this.replaySpeed = 1
+    } else if (command.action === 'seek') {
+      this.replayTimeSec = Math.max(0, Math.min(command.timeSec, this.simTimeSec - LIVE_PICTURE_DELAY_SEC))
+    } else {
+      this.replaySpeed = command.slowMotion ? 1 / Math.max(1, command.speed) : command.speed
+    }
+  }
+
+  private pictureTimeSec(): number {
+    return this.replayTimeSec ?? Math.max(0, this.simTimeSec - LIVE_PICTURE_DELAY_SEC)
+  }
+
   private advance(dtSec: number): void {
     this.simTimeSec += dtSec
+    if (this.replayTimeSec !== null) {
+      this.replayTimeSec += dtSec * this.replaySpeed
+      // Caught up with live.
+      if (this.replayTimeSec >= this.simTimeSec - LIVE_PICTURE_DELAY_SEC) this.replayTimeSec = null
+    }
 
     const player = this.drivers[PLAYER_CAR_IDX]
     const fuelBurnPerSec = 2.6 / player.basePaceSec // target: ~2.6 L/lap
@@ -245,6 +333,14 @@ export class FakeIRacingSDK {
     this.tireWearPct = Math.max(0, 100 - (this.simTimeSec / TIRE_WEAR_ZERO_AT_SEC) * 100)
 
     for (const driver of this.drivers) {
+      if (this.isP2pActive(driver)) driver.p2pRemainingSec = Math.max(0, driver.p2pRemainingSec - dtSec)
+      if (driver.driverChangeInSec !== null) {
+        driver.driverChangeInSec -= dtSec
+        if (driver.driverChangeInSec <= 0) {
+          driver.driverChangeInSec = null
+          driver.teamDriverIdx = (driver.teamDriverIdx + 1) % driver.teamDrivers.length
+        }
+      }
       if (driver.pitStopRemainingSec > 0) {
         driver.pitStopRemainingSec = Math.max(0, driver.pitStopRemainingSec - dtSec)
         continue
@@ -256,32 +352,40 @@ export class FakeIRacingSDK {
           driver.lapDistPct = 0
           driver.pitStopRemainingSec = PIT_STOP_SEC
           driver.tireCompound = driver.tireCompound === 0 ? 1 : 0
+          if (TEAM_RACE) driver.driverChangeInSec = driver.carIdx % 4 === 1 ? PIT_STOP_SEC + LATE_DRIVER_CHANGE_SEC : 1
+          driver.stintLaps = 0
         }
         driver.lapsCompleted += 1
         driver.lastLapTime = driver.currentLapPaceSec
         if (driver.bestLapTime < 0 || driver.lastLapTime < driver.bestLapTime) {
           driver.bestLapTime = driver.lastLapTime
         }
-        driver.currentLapPaceSec = driver.basePaceSec + (Math.random() - 0.5) * 0.8
+        driver.stintLaps += 1
+        driver.currentLapPaceSec = TEAM_RACE
+          ? driver.basePaceSec + driver.stintLaps * TIRE_WEAR_SEC_PER_LAP + (Math.random() - 0.5) * 0.3 + this.teamExtraPaceSec()
+          : driver.basePaceSec + (Math.random() - 0.5) * 0.8
       }
     }
   }
 
-  // Camera commands from the TV director land here (see cameraControl.ts). Without one,
-  // the camera moves through the field on its own.
+  // Each car pushes for 6 s every 40 s, staggered by carIdx.
+  private isP2pActive(driver: FakeDriverState): boolean {
+    return driver.pitStopRemainingSec <= 0 && driver.p2pRemainingSec > 0 && (this.simTimeSec + driver.carIdx * 5) % 40 < 6
+  }
+
+  // Camera commands from the TV director land here (see cameraControl.ts). Until the first one,
+  // the camera moves through the field on its own. After it, the camera stays on the chosen car.
   private cameraGroupNum = FAKE_CAMERA_GROUPS[0].GroupNum
-  private cameraOverride: { carIdx: number; atSec: number } | null = null
+  private cameraOverrideCarIdx: number | null = null
 
   switchCamera(carNumber: string, groupNum: number): void {
     const driver = this.drivers.find((d) => d.carNumber === carNumber)
-    if (driver) this.cameraOverride = { carIdx: driver.carIdx, atSec: this.simTimeSec }
+    if (driver) this.cameraOverrideCarIdx = driver.carIdx
     if (FAKE_CAMERA_GROUPS.some((group) => group.GroupNum === groupNum)) this.cameraGroupNum = groupNum
   }
 
   private cameraCarIdx(): number {
-    if (this.cameraOverride && this.simTimeSec - this.cameraOverride.atSec < CAMERA_SWITCH_SEC * 3) {
-      return this.cameraOverride.carIdx
-    }
+    if (this.cameraOverrideCarIdx !== null) return this.cameraOverrideCarIdx
     return Math.floor(this.simTimeSec / CAMERA_SWITCH_SEC) % this.drivers.length
   }
 
@@ -297,16 +401,78 @@ export class FakeIRacingSDK {
     return { Groups: FAKE_CAMERA_GROUPS }
   }
 
+  // Normal mode: a few cars, every 4th lap. Team race: all cars every 5th lap, spread over the field.
+  private pitPlan(driver: FakeDriverState): { period: number; phase: number } | null {
+    if (TEAM_RACE) return { period: 5, phase: 1 + (driver.carIdx % 4) }
+    return driver.carIdx % 5 === PITTING_CAR_MOD ? { period: 4, phase: 3 } : null
+  }
+
+  private sessionFlags(): number {
+    if (!TEAM_RACE) return FLAG_CYCLE[Math.floor(this.simTimeSec / FLAG_CYCLE_INTERVAL_SEC) % FLAG_CYCLE.length]
+    const [from, to] = TEAM_CAUTION_SEC
+    if (this.simTimeSec < from || this.simTimeSec >= to) return FLAG_BITS.green
+    return this.simTimeSec >= to - ONE_TO_GO_SEC ? FLAG_BITS.caution | FLAG_BITS.oneLapToGreen : FLAG_BITS.caution
+  }
+
+  // Double file grid in the parade lap, single file behind the pace car under the team race caution.
+  // Like iRacing: rows from 0 at the start and from 1 under caution, -1 in the pits.
+  private paceValues(positions: number[]): { rows: number[]; lines: number[]; flags: number[] } {
+    const none = { rows: this.drivers.map(() => -1), lines: this.drivers.map(() => -1), flags: this.drivers.map(() => 0) }
+    if (this.simTimeSec < PARADE_SEC) {
+      return {
+        rows: positions.map((pos) => Math.floor((pos - 1) / 2)),
+        lines: positions.map((pos) => (pos - 1) % 2),
+        flags: none.flags
+      }
+    }
+    const [from, to] = TEAM_CAUTION_SEC
+    if (!TEAM_RACE || this.simTimeSec < from || this.simTimeSec >= to) return none
+    const since = this.simTimeSec - from
+    const progress = (d: FakeDriverState) => d.lapsCompleted + d.lapDistPct
+    const leaderProgress = Math.max(...this.drivers.map(progress))
+    const lapped = this.drivers
+      .filter((d) => leaderProgress - progress(d) >= 1)
+      .sort((a, b) => positions[a.carIdx] - positions[b.carIdx])
+    const order = this.drivers
+      .filter((d) => !this.isOnPitRoad(d))
+      .sort((a, b) => positions[a.carIdx] - positions[b.carIdx])
+    for (const [rank, d] of order.entries()) {
+      none.rows[d.carIdx] = rank + 1
+      none.lines[d.carIdx] = 0
+    }
+    lapped.forEach((d, index) => {
+      if (index === 0 && since >= PACE_FREE_PASS_SEC) none.flags[d.carIdx] |= PACE_FLAG_FREE_PASS
+      if (index > 0 && since >= PACE_WAVE_AROUND_SEC + index - 1) none.flags[d.carIdx] |= PACE_FLAG_WAVED_AROUND
+    })
+    if (since >= PACE_END_OF_LINE_SEC) none.flags[PACE_END_OF_LINE_CAR_IDX] |= PACE_FLAG_END_OF_LINE
+    return none
+  }
+
+  // 0..1, a shower that comes and goes.
+  private teamRain(): number {
+    const [from, to] = TEAM_RAIN_SEC
+    if (!TEAM_RACE || this.simTimeSec < from || this.simTimeSec >= to) return 0
+    return Math.sin(((this.simTimeSec - from) / (to - from)) * Math.PI)
+  }
+
+  private teamExtraPaceSec(): number {
+    const [from, to] = TEAM_CAUTION_SEC
+    const caution = this.simTimeSec >= from && this.simTimeSec < to ? 8 : 0
+    return caution + this.teamRain() * 3
+  }
+
   private isPitLap(driver: FakeDriverState): boolean {
-    return driver.carIdx % 5 === PITTING_CAR_MOD && driver.lapsCompleted % 4 === 3
+    const plan = this.pitPlan(driver)
+    return plan !== null && driver.lapsCompleted % plan.period === plan.phase
   }
 
   // Pit entry at the end of the lap, the stop itself, pit exit at the start of the next lap.
   private isOnPitRoad(driver: FakeDriverState): boolean {
     if (driver.pitStopRemainingSec > 0) return true
     if (this.isPitLap(driver) && driver.lapDistPct > 1 - PIT_ROAD_PCT) return true
-    return driver.carIdx % 5 === PITTING_CAR_MOD && driver.lapsCompleted % 4 === 0 && driver.lapsCompleted > 0 &&
-      driver.lapDistPct < PIT_ROAD_PCT
+    const plan = this.pitPlan(driver)
+    return plan !== null && driver.lapsCompleted % plan.period === (plan.phase + 1) % plan.period &&
+      driver.lapsCompleted > 0 && driver.lapDistPct < PIT_ROAD_PCT
   }
 
   private trackSurface(driver: FakeDriverState): number {
@@ -343,6 +509,7 @@ export class FakeIRacingSDK {
     const clutchEngaged = revPhase < 0.06 ? 0.1 : 1
 
     const positions = this.computePositions()
+    const pace = this.paceValues(positions)
     const currentLapTime = player.lapDistPct * player.currentLapPaceSec
 
     const tireWearFrac = this.tireWearPct / 100 // SDK gives 0..1 despite its "%" unit label
@@ -353,13 +520,19 @@ export class FakeIRacingSDK {
     return {
       SessionTime: scalarVar(this.simTimeSec, 's'),
       SessionTimeRemain: scalarVar(Math.max(0, SESSION_DURATION_SEC - this.simTimeSec), 's'),
+      SessionTimeTotal: scalarVar(SESSION_DURATION_SEC, 's'),
+      SessionTimeOfDay: scalarVar((START_TIME_OF_DAY_SEC + this.simTimeSec) % 86400, 's'),
       SessionNum: scalarVar(0),
-      AirTemp: scalarVar(21, 'C'),
-      TrackTempCrew: scalarVar(28, 'C'),
+      AirTemp: scalarVar(TEAM_RACE ? 21 + 2 * Math.sin(this.simTimeSec / 600) : 21, 'C'),
+      TrackTempCrew: scalarVar(TEAM_RACE ? 28 + 6 * Math.sin(this.simTimeSec / 900) - 4 * this.teamRain() : 28, 'C'),
+      Precipitation: scalarVar(this.teamRain()),
+      TrackWetness: scalarVar(TEAM_RACE ? 1 + Math.round(this.teamRain() * 4) : 0),
 
       IsOnTrack: scalarVar(!SPECTATING),
-      IsReplayPlaying: scalarVar(false),
-      ReplayFrameNumEnd: scalarVar(1),
+      IsReplayPlaying: scalarVar(SPECTATING),
+      ReplayFrameNumEnd: scalarVar(Math.round((this.simTimeSec - this.pictureTimeSec()) * 60) - 59),
+      ReplaySessionTime: scalarVar(this.pictureTimeSec(), 's'),
+      ReplaySessionNum: scalarVar(0),
       // Fake driver never pits. This matches CarIdxTrackSurface's own
       // "always on track" simplification below.
       OnPitRoad: scalarVar(false),
@@ -368,7 +541,8 @@ export class FakeIRacingSDK {
       RadioTransmitCarIdx: scalarVar(this.radioCarIdx()),
       CamGroupNumber: scalarVar(this.cameraGroupNum),
       SessionState: scalarVar(this.simTimeSec < PARADE_SEC ? STATE_PARADE : STATE_RACING),
-      SessionLapsTotal: scalarVar(RACE_LAPS),
+      // Team mode is a timed race, 32767 = no lap limit.
+      SessionLapsTotal: scalarVar(TEAM_RACE ? 32767 : RACE_LAPS),
       PlayerCarPosition: scalarVar(positions[PLAYER_CAR_IDX]),
       PlayerCarMyIncidentCount: scalarVar(0),
 
@@ -405,15 +579,22 @@ export class FakeIRacingSDK {
       CarIdxTrackSurface: arrayVar(this.drivers.map((d) => this.trackSurface(d))),
       CarIdxOnPitRoad: arrayVar(this.drivers.map((d) => this.isOnPitRoad(d))),
       CarIdxTireCompound: arrayVar(this.drivers.map((d) => d.tireCompound)),
+      CarIdxP2P_Count: arrayVar(this.drivers.map((d) => Math.ceil(d.p2pRemainingSec))),
+      CarIdxP2P_Status: arrayVar(this.drivers.map((d) => this.isP2pActive(d))),
       // One driver gets a drive-through every other 10 s, for the Standings penalty flag.
       CarIdxSessionFlags: arrayVar(
         this.drivers.map((_, i) => (i === 3 && Math.floor(this.simTimeSec / 10) % 2 === 1 ? FLAG_BITS.black : 0))
       ),
       CarIdxRPM: arrayVar(this.drivers.map((d, i) => (i === PLAYER_CAR_IDX ? rpm : 6000))),
       CarIdxGear: arrayVar(this.drivers.map((d, i) => (i === PLAYER_CAR_IDX ? gear : 4))),
+      CarIdxSteer: arrayVar(this.drivers.map(() => 0)),
       CarIdxPosition: arrayVar(positions),
       CarIdxF2Time: arrayVar(this.computeGapsToLeader()),
-      SessionFlags: scalarVar(FLAG_CYCLE[Math.floor(this.simTimeSec / FLAG_CYCLE_INTERVAL_SEC) % FLAG_CYCLE.length]),
+      SessionFlags: scalarVar(this.sessionFlags()),
+      PaceMode: scalarVar(this.simTimeSec < PARADE_SEC ? 1 : 2),
+      CarIdxPaceRow: arrayVar(pace.rows),
+      CarIdxPaceLine: arrayVar(pace.lines),
+      CarIdxPaceFlags: arrayVar(pace.flags),
 
       LFwearL: scalarVar(tireWearFrac),
       LFwearM: scalarVar(tireWearFrac),
@@ -446,9 +627,15 @@ export class FakeIRacingSDK {
   getDriverInfo(): DriverInfo | null {
     const drivers: Driver[] = this.drivers.map((d) => ({
       CarIdx: d.carIdx,
-      UserName: d.name,
-      UserID: d.custId,
-      TeamName: d.name,
+      CarPath: DRIVER_CAR_PATHS[d.carIdx % DRIVER_CAR_PATHS.length],
+      CarDesignStr: `${(d.carIdx * 7) % 24},${designColors(d.carIdx)}`,
+      CarNumberDesignStr: '0,0,ffffff,777777,000000',
+      // Each team driver has an own helmet.
+      HelmetDesignStr: `${(d.carIdx * 5 + d.teamDriverIdx * 3) % 40},${designColors(d.carIdx + d.teamDriverIdx * 2 + 1)}`,
+      CarNumberRaw: d.carIdx + 1,
+      UserName: TEAM_RACE ? d.teamDrivers[d.teamDriverIdx] : d.name,
+      UserID: TEAM_RACE ? d.custId * 10 + d.teamDriverIdx : d.custId,
+      TeamName: TEAM_RACE ? d.teamName : d.name,
       CarNumber: d.carNumber,
       FlairName: d.flairName,
       CarClassID: d.carIdx >= SECOND_CLASS_FROM_CAR_IDX ? 2 : 1,
@@ -474,6 +661,10 @@ export class FakeIRacingSDK {
       DriverCarSLBlinkRPM: RPM_SL_BLINK,
       DriverCarFuelMaxLtr: this.fuelTankMaxL,
       DriverCarMaxFuelPct: 0, // unrestricted, matches "no event fuel-load rule"
+      DriverTires: [
+        { TireIndex: 0, TireCompoundType: 'Hard' },
+        { TireIndex: 1, TireCompoundType: 'Wet' }
+      ],
       Drivers: drivers
     }
   }
@@ -482,7 +673,11 @@ export class FakeIRacingSDK {
     return {
       TrackID: TRACK_ID,
       TrackDisplayName: 'Autodromo Nazionale Monza (Fake)',
-      TrackLength: `${(TRACK_LENGTH_M / 1000).toFixed(2)} km`
+      TrackLength: `${(TRACK_LENGTH_M / 1000).toFixed(2)} km`,
+      TrackLatitude: '45.620 m',
+      TrackLongitude: '9.289 m',
+      WeekendOptions: { Date: '2026-06-20T00:00:00.000Z' },
+      ...(TEAM_RACE ? { TeamRacing: 1, DCRuleSet: 'DriveFairShare_AllMustDrive', MinDrivers: 2, MaxDrivers: 3 } : {})
     }
   }
 

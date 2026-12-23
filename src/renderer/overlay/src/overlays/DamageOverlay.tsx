@@ -1,4 +1,5 @@
 import type { DamageData, DamageLevel, TelemetryData, WheelDamage } from '../../../../shared/types'
+import { X } from 'lucide-react'
 import { messages } from '../../../../shared/messages'
 import './DamageOverlay.css'
 
@@ -23,7 +24,7 @@ function Zone({ area, level }: { area: string; level: DamageLevel }) {
 }
 
 function Wheel({ state }: { state: WheelDamage }) {
-  return <span className={`damage-wheel damage-wheel--${state}`}>{state === 'detached' ? '✕' : ''}</span>
+  return <span className={`damage-wheel damage-wheel--${state}`}>{state === 'detached' && <X strokeWidth={2.5} />}</span>
 }
 
 export function DamageOverlay({ data }: { data: TelemetryData }) {

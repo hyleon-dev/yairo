@@ -16,13 +16,13 @@
   justify-content: flex-start;
   align-items: center;
   gap: 12px;
-  padding: 9px 14px;
+  padding: 8px 12px;
   background: rgba(var(--color-accent-rgb), 0.15);
   border-bottom: 1px solid rgba(var(--color-accent-rgb), 0.3);
 }
 .header-title {
   font-size: var(--font-md);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-accent);
 }
 .header-data {
@@ -30,7 +30,7 @@
   color: var(--color-text-muted);
 }
 .header-data-name {
-  font-size: var(--font-label);
+  font-size: var(--font-body-sm);
   vertical-align: top;
 }
 .header-icon {
@@ -48,19 +48,18 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 5px 12px;
+  padding: 4px 12px;
   background: rgba(var(--color-white-rgb), 0.04);
   border-bottom: 1px solid rgba(var(--color-white-rgb), 0.06);
 }
 .class-name {
   font-size: var(--font-body-sm);
-  font-weight: 700;
-  color: var(--color-text-secondary);
+  font-weight: 600;
+  color: var(--color-text);
 }
 .class-meta {
-  font-size: var(--font-label);
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
-  letter-spacing: 0.02em;
 }
 
 .col-labels,
@@ -75,11 +74,9 @@
 }
 
 .col-labels {
-  font-size: var(--font-label);
-  letter-spacing: 0.1em;
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
   border-bottom: 1px solid rgba(var(--color-white-rgb), 0.06);
-  padding: 5px 12px;
 }
 
 .drivers {
@@ -97,14 +94,17 @@
 /* Separates e.g. the pinned top drivers from the window around the player
    when positions in between were hidden (see StandingsOverlay.tsx). */
 .driver-gap {
-  text-align: center;
-  font-size: var(--font-caption);
-  line-height: 1;
-  color: var(--color-text-faint);
-  padding: 1px 0;
+  display: flex;
+  justify-content: center;
+  color: var(--color-text-dim);
+}
+.driver-gap svg {
+  width: 12px;
+  height: 12px;
 }
 .driver-row--player {
-  background: rgba(var(--color-accent-rgb), 0.12);
+  background: rgba(var(--color-accent-rgb), 0.16);
+  font-weight: 600;
 }
 
 /* Fills the configured top slots when there's no class data at all yet */
@@ -118,11 +118,9 @@
 
 .col-pos {
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--color-accent);
-  /* Gradient (background) comes as an inline style from sdkColors.ts,
-     derived from the car class color provided by the SDK - deliberately
-     limited to this (first) column. */
+  /* Class color strip comes as an inline style from sdkColors.ts. */
 }
 .col-num {
   color: var(--color-text-muted);
@@ -150,11 +148,9 @@
   object-fit: contain;
 }
 
-/* The gradient in col-pos should reach the left row edge and the full row
-   height (not just within its own grid cell, which would be inset from the
-   edge by the row padding), but must NOT bleed into col-num - a negative
-   margin "pulls" the cell out to the edge, and equal padding keeps the
-   visible content in the same place as before. */
+/* The class color strip in col-pos must reach the left row edge and the full
+   row height. The negative margin pulls the cell out to the edge, the equal
+   padding keeps the content in place. */
 .driver-row .col-pos {
   margin: -4px 0 -4px -12px;
   padding: 4px 0 4px 12px;
@@ -175,12 +171,12 @@
 }
 .col-gap {
   text-align: right;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   font-size: var(--font-body-sm);
 }
 .col-lap {
   text-align: right;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   font-size: var(--font-body-sm);
 }
 /* Chained onto .col-lap (not just the modifier alone) so the higher specificity
@@ -189,16 +185,16 @@
 /* Best column: class-wide fastest lap (isClassFastestLap). */
 .col-lap.col-lap--class-fastest {
   color: var(--color-best);
-  font-weight: 700;
+  font-weight: 600;
 }
 /* Last column: driver's own best lap. */
 .col-lap.col-lap--fastest {
   color: var(--color-best);
-  font-weight: 700;
+  font-weight: 600;
 }
 .col-count {
   text-align: right;
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   font-size: var(--font-body-sm);
 }
 /* Black flag like iRacing's drive-through flag, only while a penalty is outstanding. */
@@ -207,10 +203,10 @@
   justify-content: center;
 }
 .penalty-flag {
-  width: 13px;
-  height: 13px;
-  fill: #0d0d10;
-  stroke: #f5f5f5;
+  width: 12px;
+  height: 12px;
+  fill: #0f0f10;
+  stroke: var(--color-text);
 }
 .col-avg {
   text-align: right;
@@ -221,8 +217,8 @@
   /* Color/background/border come as inline styles from sdkColors.ts,
      derived from the license color provided by the SDK. */
   text-align: center;
-  font-size: var(--font-caption);
-  font-weight: 700;
+  font-size: var(--font-body-sm);
+  font-weight: 600;
   padding: 1px 4px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -230,6 +226,5 @@
 }
 .gap--leader {
   color: var(--color-success);
-  font-size: var(--font-label);
-  letter-spacing: 0.05em;
+  font-size: var(--font-body-sm);
 }

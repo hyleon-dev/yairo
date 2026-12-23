@@ -1,8 +1,10 @@
-import type { DirectorCar } from '../../../../shared/director'
-import { formatGap, formatLapTime } from '../../../../shared/directorFormat'
+import type { DirectorCar, ImageChoice } from '../../../../shared/director'
+import { energyText, formatGap, formatLapTime, positionsGained } from '../../../../shared/directorFormat'
 import { messages } from '../../../../shared/messages'
 import { manufacturerLogoDataUri } from '../../../overlay/src/manufacturerLogos/registry'
 import { stagger } from '../anim'
+import { CarImage, HelmetImage } from '../CarImages'
+import { CellText, gainedValue } from './TowerGraphic'
 
 const m = messages.broadcast
 
@@ -12,6 +14,7 @@ interface Stat {
   className?: string
   // Slides in on change. Only for values that change once per lap, gaps change every frame.
   animate?: boolean
+  sub?: string
 }
 
 function stats(car: DirectorCar, behind: DirectorCar | null, isRace: boolean): Stat[] {
@@ -32,6 +35,9 @@ function stats(car: DirectorCar, behind: DirectorCar | null, isRace: boolean): S
     list.push({ label: m.compareStint, value: String(car.stintLaps) })
     list.push({ label: m.colPits, value: String(car.pitStops) })
   }
+  // Small below the last column, a column of its own would not fit the source width.
+  const energy = energyText(car.energy)
+  if (energy) list[list.length - 1].sub = m.energySub(energy)
   return list
 }
 
@@ -40,11 +46,13 @@ interface CameraCarGraphicProps {
   // Next car in the class, for the gap behind.
   behind: DirectorCar | null
   isRace: boolean
+  images: ImageChoice
 }
 
 // Live timing of the car on camera. The lower third shows the driver profile instead.
-export function CameraCarGraphic({ car, behind, isRace }: CameraCarGraphicProps) {
+export function CameraCarGraphic({ car, behind, isRace, images }: CameraCarGraphicProps) {
   const logo = manufacturerLogoDataUri(car.manufacturerLogoKey)
+  const gained = gainedValue(isRace ? positionsGained(car) : null)
   const badge = car.status === 'pit' ? m.towerPit : car.status === 'out' ? m.towerOut : null
   return (
     <div className="bc-cam">
@@ -53,7 +61,9 @@ export function CameraCarGraphic({ car, behind, isRace }: CameraCarGraphicProps)
         <div className="bc-cam-car" style={stagger(0)}>
           <span className="bc-battle-color" style={{ background: car.classColorHex }} />
           <span className="bc-battle-pos">{car.classPosition || '–'}</span>
+          {gained.className && <span className={`bc-cam-gained ${gained.className}`}><CellText value={gained} /></span>}
           {logo && <img className="bc-battle-logo" src={logo} alt="" />}
+          <HelmetImage car={car} show={images.helmet} className="bc-cam-helmet" />
           <span className="bc-cam-names">
             <span className="bc-cam-code">
               {car.code}
@@ -61,6 +71,7 @@ export function CameraCarGraphic({ car, behind, isRace }: CameraCarGraphicProps)
             </span>
             <span className="bc-cam-name">{car.name}</span>
           </span>
+          <CarImage car={car} show={images.car} className="bc-cam-car-img" />
           {badge && <span className={`bc-tower-badge bc-tower-badge-${car.status}`}>{badge}</span>}
         </div>
         {stats(car, behind, isRace).map((stat, index) => (
@@ -72,6 +83,7 @@ export function CameraCarGraphic({ car, behind, isRace }: CameraCarGraphicProps)
             >
               {stat.value}
             </span>
+            {stat.sub && <small className="bc-team-sub">{stat.sub}</small>}
           </div>
         ))}
       </div>

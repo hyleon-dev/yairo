@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { DirectorCar, DirectorClass, DirectorFrame, DirectorSession, DirectorSettings, TowerMode } from '../../../../shared/director'
-import { flagKind, formatGap, formatLapTime } from '../../../../shared/directorFormat'
+import { ArrowDown, ArrowUp, Star } from 'lucide-react'
+import type {
+  DirectorCar,
+  DirectorClass,
+  DirectorFrame,
+  DirectorSession,
+  DirectorSettings,
+  DirectorSync,
+  TowerMode
+} from '../../../../shared/director'
+import { SyncBadge } from '../SyncBadge'
+import { energyLapsLeft, energyText, flagKind, formatClock, formatGap, formatIRating, formatLapTime, positionsGained, shortCompoundName, showsTeamNames } from '../../../../shared/directorFormat'
 import { messages } from '../../../../shared/messages'
 import { manufacturerLogoDataUri } from '../../../overlay/src/manufacturerLogos/registry'
 import { useFlip } from '../useFlip'
+import { watchLap, type LapWatch } from '../lapFlyout'
 import { sessionLabel, sessionProgress } from '../sessionFormat'
 import { stagger } from '../anim'
 
@@ -12,15 +23,36 @@ const m = messages.broadcast
 // Late rows (e.g. a car that joins the list) should not wait long for their slide-in.
 const MAX_STAGGER_INDEX = 12
 
-function SessionHead({ session }: { session: DirectorSession }) {
-  const main = sessionProgress(session)
+interface SessionHeadProps {
+  session: DirectorSession
+  lapsToGoFrom: number | null
+  elapsed: boolean
+  // Only for a single class. With more classes it is in each class header.
+  sof: string | null
+  sync: DirectorSync
+  replayBadge: boolean
+}
+
+function SessionHead({ session, lapsToGoFrom, elapsed, sof, sync, replayBadge }: SessionHeadProps) {
+  const main = sessionProgress(session, lapsToGoFrom)
   const flag = flagKind(session.flags)
+  const lapRace = session.lapsTotal !== null && session.lapsTotal > 0
+  const elapsedText = elapsed && lapRace && session.raceElapsedSec !== null ? formatClock(session.raceElapsedSec) : null
   return (
     <div className="bc-tower-head">
       <div className="bc-tower-head-main">
-        <span className="bc-tower-head-type">{sessionLabel(session.type)}</span>
+        <span className="bc-tower-head-type">
+          {sessionLabel(session.type)}
+          <SyncBadge sync={sync} showReplay={replayBadge} />
+        </span>
         <span className="bc-tower-head-value">{main}</span>
       </div>
+      {(elapsedText || sof) && (
+        <div className="bc-tower-head-sub">
+          <span>{sof && m.towerSof(sof)}</span>
+          <span>{elapsedText}</span>
+        </div>
+      )}
       {/* Keyed so a flag change wipes in again. Green only shows as a thin bar. */}
       {flag && (
         <div key={flag} className={`bc-tower-flag bc-tower-flag-${flag}`}>
@@ -34,6 +66,33 @@ function SessionHead({ session }: { session: DirectorSession }) {
 interface CellValue {
   text: string
   className?: string
+  // Arrow before the text, for positions gained or lost.
+  icon?: 'up' | 'down'
+  // Small muted text after the value.
+  sub?: string
+  // 0..1, thin bar below the value.
+  bar?: number
+}
+
+function compoundText(name: string | null): string {
+  return name ? shortCompoundName(name) : '–'
+}
+
+export function gainedValue(gained: number | null): CellValue {
+  if (!gained) return { text: '–' }
+  return gained > 0
+    ? { text: String(gained), className: 'bc-tower-gained', icon: 'up' }
+    : { text: String(-gained), className: 'bc-tower-lost', icon: 'down' }
+}
+
+export function CellText({ value }: { value: CellValue }) {
+  const Icon = value.icon === 'up' ? ArrowUp : value.icon === 'down' ? ArrowDown : null
+  return (
+    <>
+      {Icon && <Icon className="bc-gain-icon" strokeWidth={2.5} />}
+      {value.text}
+    </>
+  )
 }
 
 function rowValue(car: DirectorCar, mode: TowerMode, isRace: boolean, isLeader: boolean): CellValue {
@@ -58,29 +117,88 @@ function rowValue(car: DirectorCar, mode: TowerMode, isRace: boolean, isLeader: 
       }
     case 'pits':
       return { text: String(car.pitStops) }
-    case 'positions': {
-      if (car.startClassPosition === null || car.classPosition <= 0) return { text: '–' }
-      const gained = car.startClassPosition - car.classPosition
-      if (gained === 0) return { text: '–' }
-      return gained > 0
-        ? { text: `▲ ${gained}`, className: 'bc-tower-gained' }
-        : { text: `▼ ${-gained}`, className: 'bc-tower-lost' }
+    case 'tires':
+      return { text: compoundText(car.tireCompoundName) }
+    case 'p2p':
+      if (!car.p2p) return { text: '–' }
+      return { text: `${car.p2p.remainingSec}s`, className: car.p2p.active ? 'bc-tower-p2p-active' : undefined }
+    case 'positions':
+      return gainedValue(positionsGained(car))
+    case 'energy': {
+      const laps = energyLapsLeft(car.energy)
+      return {
+        text: energyText(car.energy) ?? '–',
+        sub: laps !== null ? `~${laps}` : undefined,
+        bar: car.energy?.vePct != null ? car.energy.vePct / 100 : undefined
+      }
     }
   }
+}
+
+function flyoutClass(car: DirectorCar, lapTime: number): string {
+  if (lapTime !== car.bestLapTime) return ''
+  return car.isClassFastestLap ? 'bc-tower-fastest' : 'bc-tower-personal-best'
+}
+
+interface LapFlyout {
+  text: string
+  className: string
+  key: number
+  // Slides back behind the row, removed at the end of that animation.
+  leaving: boolean
+}
+
+// Lap time sliding out of the row after each lap. null flyoutSec = off.
+const SYNC_JUMP_SEC = 5
+
+// Counts jumps of the shown moment: live <-> replay, or seeking in the replay. Rows are new after
+// a jump, so they do not flash or show lap times for all cars at once.
+function useSyncJumps(sync: DirectorSync): number {
+  const last = useRef({ mode: sync.mode, timeSec: sync.pictureTimeSec, jumps: 0 })
+  const previous = last.current
+  const seeked =
+    previous.timeSec !== null && sync.pictureTimeSec !== null && Math.abs(sync.pictureTimeSec - previous.timeSec) > SYNC_JUMP_SEC
+  const jumps = previous.mode !== sync.mode || seeked ? previous.jumps + 1 : previous.jumps
+  last.current = { mode: sync.mode, timeSec: sync.pictureTimeSec, jumps }
+  return jumps
+}
+
+function useLapFlyout(car: DirectorCar, flyoutSec: number | null): [LapFlyout | null, () => void] {
+  const watch = useRef<LapWatch | null>(null)
+  const [flyout, setFlyout] = useState<LapFlyout | null>(null)
+
+  useEffect(() => {
+    const result = watchLap(watch.current, car, Date.now())
+    watch.current = result.watch
+    if (result.show === null || flyoutSec === null) return
+    setFlyout({ text: formatLapTime(result.show), className: flyoutClass(car, result.show), key: Date.now(), leaving: false })
+  }, [car.lapsCompleted, car.lastLapTime, car.status])
+
+  useEffect(() => {
+    if (!flyout || flyout.leaving || flyoutSec === null) return
+    const timer = setTimeout(() => setFlyout((current) => current && { ...current, leaving: true }), flyoutSec * 1000)
+    return () => clearTimeout(timer)
+  }, [flyout, flyoutSec])
+
+  const onAnimationEnd = () => setFlyout((current) => (current?.leaving ? null : current))
+  return [flyoutSec === null ? null : flyout, onAnimationEnd]
 }
 
 interface TowerRowProps {
   car: DirectorCar
   mode: TowerMode
+  flyoutSec: number | null
   isRace: boolean
   index: number
   onCamera: boolean
   favorite: boolean
   // Shown below the cut of its class, set apart from the rows above.
   detached: boolean
+  teamName: boolean
 }
 
-function TowerRow({ car, mode, isRace, index, onCamera, favorite, detached }: TowerRowProps) {
+function TowerRow({ car, mode, flyoutSec, isRace, index, onCamera, favorite, detached, teamName }: TowerRowProps) {
+  const [flyout, onFlyoutEnd] = useLapFlyout(car, flyoutSec)
   const lastPosition = useRef(car.classPosition)
   const [flash, setFlash] = useState<{ up: boolean; count: number } | null>(null)
 
@@ -104,12 +222,23 @@ function TowerRow({ car, mode, isRace, index, onCamera, favorite, detached }: To
       style={stagger(index, MAX_STAGGER_INDEX)}
     >
       {flash && <span key={flash.count} className={`bc-tower-flash ${flash.up ? 'up' : 'down'}`} />}
+      {flyout && (
+        <span className="bc-tower-flyout">
+          <span
+            key={flyout.key}
+            className={`bc-tower-flyout-time ${flyout.leaving ? 'leaving' : ''} ${flyout.className}`}
+            onAnimationEnd={onFlyoutEnd}
+          >
+            {flyout.text}
+          </span>
+        </span>
+      )}
       <span className="bc-tower-pos">{car.classPosition || '–'}</span>
       <span className="bc-tower-color" style={{ background: car.classColorHex }} />
       <span className="bc-tower-logo">{logo && <img src={logo} alt="" />}</span>
       <span className="bc-tower-code">
-        {car.code}
-        {favorite && <span className="bc-tower-star">★</span>}
+        {teamName ? <span className="bc-tower-team">{car.teamName || car.code}</span> : car.code}
+        {favorite && <Star className="bc-tower-star" strokeWidth={2} />}
       </span>
       <span className="bc-tower-value">
         {badge ? (
@@ -120,7 +249,13 @@ function TowerRow({ car, mode, isRace, index, onCamera, favorite, detached }: To
           // Outer key: mode switch, rows change one after another. Inner key: new lap time slides in.
           <span key={mode} className="bc-tower-mode-in" style={stagger(index, MAX_STAGGER_INDEX)}>
             <span key={mode === 'last' || mode === 'best' ? value.text : undefined} className={`bc-value-in ${value.className ?? ''}`}>
-              {value.text}
+              <CellText value={value} />
+              {value.sub && <small className="bc-tower-sub">{value.sub}</small>}
+              {value.bar !== undefined && (
+                <span className="bc-tower-bar">
+                  <span style={{ transform: `scaleX(${Math.min(1, Math.max(0, value.bar))})` }} />
+                </span>
+              )}
             </span>
           </span>
         )}
@@ -166,15 +301,17 @@ function useRotation(classes: DirectorClass[], mainClassId: number | undefined, 
 interface TowerGraphicProps {
   frame: DirectorFrame
   settings: DirectorSettings['tower']
+  lapsToGoFrom: number | null
   // null = strongest class.
   mainClassId: number | null
   // null = no favorite or highlight off.
   favoriteCarIdx: number | null
 }
 
-export function TowerGraphic({ frame, settings, mainClassId, favoriteCarIdx }: TowerGraphicProps) {
+export function TowerGraphic({ frame, settings, lapsToGoFrom, mainClassId, favoriteCarIdx }: TowerGraphicProps) {
   const listRef = useRef<HTMLDivElement>(null)
   useFlip(listRef)
+  const syncJumps = useSyncJumps(frame.sync)
 
   const { classes, session } = frame
   const main = classes.find((entry) => entry.classId === mainClassId) ?? classes[0]
@@ -182,6 +319,7 @@ export function TowerGraphic({ frame, settings, mainClassId, favoriteCarIdx }: T
   const shown = classes.find((entry) => entry.classId === shownClassId) ?? main
   if (!shown) return null
 
+  const teamNames = showsTeamNames(frame, settings.towerTeamNames)
   const multiclass = classes.length > 1
   const mixed = settings.classView === 'mixed'
   const others = multiclass && mixed && settings.otherClassCars > 0 ? classes.filter((entry) => entry !== shown) : []
@@ -194,6 +332,7 @@ export function TowerGraphic({ frame, settings, mainClassId, favoriteCarIdx }: T
   const otherRowCount = otherRows.reduce((sum, entry) => sum + entry.cars.length, 0)
   const mainCars = visibleCars(frame.cars, shown.classId, Math.max(1, settings.maxRows - otherRowCount), pinned)
 
+  const sofText = (info: DirectorClass) => (settings.towerSof ? formatIRating(info.strengthOfField) : null)
   let index = 0
   const section = (info: DirectorClass, cars: DirectorCar[], isMain: boolean) => (
     // Keyed by class, so a class switch wipes the header and lets the rows slide in again.
@@ -201,26 +340,38 @@ export function TowerGraphic({ frame, settings, mainClassId, favoriteCarIdx }: T
       {multiclass && (
         <div className="bc-tower-class" style={{ '--class-color': info.colorHex } as CSSProperties}>
           {info.className}
+          {sofText(info) && <span className="bc-tower-class-sof">{m.towerSof(sofText(info)!)}</span>}
         </div>
       )}
       {cars.map((car, i) => (
         <TowerRow
-          key={car.carIdx}
+          key={`${car.carIdx}:${syncJumps}`}
           car={car}
           mode={settings.mode}
+          flyoutSec={settings.lapFlyout ? settings.lapFlyoutSec : null}
           isRace={session.isRace}
           index={index++}
           onCamera={car.carIdx === cameraCarIdx}
           favorite={car.carIdx === favoriteCarIdx}
           detached={i > 0 && car.classPosition - cars[i - 1].classPosition > 1}
+          teamName={teamNames}
         />
       ))}
     </div>
   )
 
   return (
-    <div className="bc-tower">
-      <SessionHead session={session} />
+    <div className={`bc-tower ${teamNames ? 'teams' : ''}`}>
+      {settings.towerHeader && (
+        <SessionHead
+          session={session}
+          lapsToGoFrom={lapsToGoFrom}
+          elapsed={settings.towerElapsed}
+          sof={multiclass ? null : sofText(shown)}
+          sync={frame.sync}
+          replayBadge={settings.towerReplayBadge}
+        />
+      )}
       {/* Only the text is keyed, so the background stays while the mode changes. */}
       <div className="bc-tower-mode">
         <span key={settings.mode} className="bc-tower-mode-text">

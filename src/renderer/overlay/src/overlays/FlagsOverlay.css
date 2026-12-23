@@ -13,7 +13,7 @@
   display: grid;
   grid-template-columns: repeat(var(--grid-size), 16px);
   grid-template-rows: repeat(var(--grid-size), 16px);
-  gap: 3px;
+  gap: 4px;
 }
 
 .flags-led {
@@ -26,13 +26,12 @@
 
 .flags-label {
   font-size: var(--font-body-sm);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
 
 .flags--alert {
   border-color: rgba(var(--color-danger-rgb), 0.8);
-  box-shadow: 0 0 10px rgba(var(--color-danger-rgb), 0.5);
 }
 
 /* No flag active: hide everything (panel background/border + the unlit LEDs)

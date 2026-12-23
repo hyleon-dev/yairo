@@ -11,33 +11,31 @@
 .lap-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 4px;
 }
 .lap-label {
-  font-size: var(--font-label);
-  letter-spacing: 0.15em;
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
 }
 .lap-num {
-  font-size: var(--font-body-lg);
-  font-weight: 700;
+  font-size: var(--font-md);
+  font-weight: 600;
   color: var(--color-accent);
 }
 
 .time-current {
   font-size: 32px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
   line-height: 1;
   margin-bottom: 4px;
 }
 
 .delta {
   font-size: var(--font-md);
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: var(--radius-xs);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
   display: inline-block;
   margin-bottom: 8px;
 }
@@ -60,13 +58,11 @@
   flex-direction: column;
 }
 .time-label {
-  font-size: var(--font-label);
-  letter-spacing: 0.1em;
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
-  margin-bottom: 1px;
 }
 .time-val {
-  font-size: var(--font-body-lg);
+  font-size: var(--font-md);
 }
 .time-val--best {
   color: var(--color-best);
@@ -75,18 +71,18 @@
   color: var(--color-accent);
 }
 .delta-target {
-  font-weight: bold;
+  font-weight: 600;
 }
 
 .track-limits {
-  margin-top: 6px;
+  margin-top: 4px;
   margin-bottom: 0;
 }
 .track-limits-val {
   font-size: var(--font-body-sm);
-  color: var(--color-text-soft);
+  color: var(--color-text);
 }
 .track-limits-val--warn {
   color: var(--color-danger);
-  font-weight: 700;
+  font-weight: 600;
 }

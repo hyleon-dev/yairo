@@ -2,14 +2,19 @@ import type {
   DirectorCar,
   DirectorEvent,
   DirectorEventCar,
+  DirectorEventType,
   DirectorFrame,
+  DirectorSession,
+  DirectorSettings,
   EventFlag
 } from '../../shared/director'
-import { flagKind, passedCarsOf } from '../../shared/directorFormat'
+import { LAPS_TO_GO_MAX, PACE_MARKS } from '../../shared/director'
+import { FLAG_BITS } from '../../shared/types'
+import { flagKind, involvedCarsOf, passedCarsOf } from '../../shared/directorFormat'
 
-export type DetectedEvent = Omit<DirectorEvent, 'id'>
+export type DetectedEvent = Omit<DirectorEvent, 'id' | 'type'> & { type: DirectorEventType }
 
-function eventCar(car: DirectorCar): DirectorEventCar {
+export function eventCar(car: DirectorCar): DirectorEventCar {
   return {
     carIdx: car.carIdx,
     code: car.code,
@@ -31,9 +36,24 @@ function classBest(cars: DirectorCar[], classId: number): DirectorCar | null {
 }
 
 // Local yellows come and go all the time, they are no event.
+// iRacing sets no white flag, so the final lap also comes from laps or time left.
+function isFinalLap(session: DirectorSession): boolean {
+  if (!session.isRace || session.state !== 'racing') return false
+  if (session.lapsToGo !== null) return session.lapsToGo === 1
+  return session.timeRemainSec !== null && session.timeRemainSec <= 0
+}
+
+function isOneToGo(flags: number): boolean {
+  return (flags & FLAG_BITS.oneLapToGreen) !== 0 && flagKind(flags) === 'caution'
+}
+
 function eventFlag(flags: number): EventFlag | null {
   const kind = flagKind(flags)
   return kind === 'yellow' ? null : kind
+}
+
+export function lapsToGoWanted(lapsToGo: number, settings: Pick<DirectorSettings['events'], 'lapsToGoAt' | 'lapsToGoEachLap'>): boolean {
+  return lapsToGo === settings.lapsToGoAt || (settings.lapsToGoEachLap && lapsToGo < settings.lapsToGoAt)
 }
 
 // Seconds in which further overtakes of the same car join its last overtake event.
@@ -44,6 +64,39 @@ export function mergeOvertake(earlier: DirectorEvent, later: DetectedEvent): Dir
   const passed = [...passedCarsOf(earlier)]
   for (const car of passedCarsOf(later)) if (!passed.some((entry) => entry.carIdx === car.carIdx)) passed.push(car)
   return { ...earlier, passedCars: passed, toPosition: later.toPosition, car: later.car }
+}
+
+// Incidents of more cars at nearly the same place and time are one event.
+export const INCIDENT_MERGE_SEC = 5
+// iRacing hands out the wave arounds one car after another.
+export const PACE_MERGE_SEC = 10
+const INCIDENT_MERGE_LAPS = 0.02
+
+function lapDistance(a: number, b: number): number {
+  const diff = Math.abs(a - b) % 1
+  return Math.min(diff, 1 - diff)
+}
+
+export function mergeIncident(earlier: DirectorEvent, later: DetectedEvent): DirectorEvent {
+  const involved = [...involvedCarsOf(earlier)]
+  for (const car of involvedCarsOf(later)) if (!involved.some((entry) => entry.carIdx === car.carIdx)) involved.push(car)
+  return { ...earlier, involvedCars: involved }
+}
+
+// The later event joins the earlier log entry: more passes of the same car, more cars in one incident.
+export function canJoin(earlier: DirectorEvent, later: DetectedEvent): boolean {
+  if (earlier.type !== later.type || later.sessionTimeSec < earlier.sessionTimeSec) return false
+  const sinceSec = later.sessionTimeSec - earlier.sessionTimeSec
+  if (later.type === 'overtake') return earlier.car?.carIdx === later.car?.carIdx && sinceSec <= OVERTAKE_MERGE_SEC
+  if (later.type === 'pace') return earlier.pace === later.pace && sinceSec <= PACE_MERGE_SEC
+  if (later.type === 'incident') {
+    return sinceSec <= INCIDENT_MERGE_SEC && lapDistance(earlier.lapDistPct ?? 0, later.lapDistPct ?? 0) < INCIDENT_MERGE_LAPS
+  }
+  return false
+}
+
+export function joinEvent(earlier: DirectorEvent, later: DetectedEvent): DirectorEvent {
+  return later.type === 'incident' || later.type === 'pace' ? mergeIncident(earlier, later) : mergeOvertake(earlier, later)
 }
 
 // Overtakes of the same two cars, either way round, count once per cooldown. Keeps a
@@ -70,17 +123,46 @@ export class OvertakeCooldown {
 export class EventDetector {
   private last: DirectorFrame | null = null
   private pitEntryTimeByCarIdx = new Map<number, number>()
+  // Last known compound name. iRacing drops to -1 for a moment now and then.
+  private tireByCarIdx = new Map<number, string>()
+  private pitEntryTireByCarIdx = new Map<number, string>()
   private wonClassIds = new Set<number>()
+  private fastestPitLaneSecByClassId = new Map<number, number>()
+  // Each count once, the leader can cross the line again after a jump in the replay.
+  private lapsToGoSeen = new Set<number>()
+  private finalLapShown = false
+  // "mark:carIdx" of this caution. A car leaves the pace line for the pits and comes back with the same mark.
+  private paceSeen = new Set<string>()
 
   reset(): void {
     this.last = null
     this.pitEntryTimeByCarIdx.clear()
+    this.tireByCarIdx.clear()
+    this.pitEntryTireByCarIdx.clear()
     this.wonClassIds.clear()
+    this.fastestPitLaneSecByClassId.clear()
+    this.lapsToGoSeen.clear()
+    this.finalLapShown = false
+    this.paceSeen.clear()
+  }
+
+  // The first stop of a class sets the mark, it is not yet "fastest".
+  private isFastestStop(classId: number, pitLaneSec: number | null): boolean {
+    if (pitLaneSec === null) return false
+    const best = this.fastestPitLaneSecByClassId.get(classId)
+    if (best !== undefined && pitLaneSec >= best) return false
+    this.fastestPitLaneSecByClassId.set(classId, pitLaneSec)
+    return best !== undefined
   }
 
   update(frame: DirectorFrame): DetectedEvent[] {
     const last = this.last
-    if (last && (last.session.sessionNum !== frame.session.sessionNum || frame.session.timeSec < last.session.timeSec)) {
+    if (
+      last &&
+      (last.session.sessionNum !== frame.session.sessionNum ||
+        frame.session.timeSec < last.session.timeSec ||
+        last.trackingEpoch !== frame.trackingEpoch)
+    ) {
       this.reset()
     }
     const prev = this.last
@@ -88,10 +170,11 @@ export class EventDetector {
     if (!prev) return []
 
     const time = frame.session.timeSec
-    const base = { sessionTimeSec: time, car: null, otherCar: null }
+    const base = { sessionTimeSec: time, sessionNum: frame.session.sessionNum, car: null, otherCar: null }
     const events: DetectedEvent[] = []
     const prevByIdx = new Map(prev.cars.map((car) => [car.carIdx, car]))
     const racing = frame.session.isRace && frame.session.state === 'racing'
+    for (const car of frame.cars) if (car.tireCompoundName) this.tireByCarIdx.set(car.carIdx, car.tireCompoundName)
 
     for (const info of frame.classes) {
       const before = classBest(prev.cars, info.classId)
@@ -152,20 +235,59 @@ export class EventDetector {
         if (!before) continue
         if (before.status === 'running' && car.status === 'pit') {
           this.pitEntryTimeByCarIdx.set(car.carIdx, time)
+          const tire = this.tireByCarIdx.get(car.carIdx)
+          if (tire) this.pitEntryTireByCarIdx.set(car.carIdx, tire)
+          else this.pitEntryTireByCarIdx.delete(car.carIdx)
           events.push({ ...base, type: 'pit', car: eventCar(car), pit: 'in' })
         } else if (before.status === 'pit' && car.status === 'running') {
           const entry = this.pitEntryTimeByCarIdx.get(car.carIdx)
           this.pitEntryTimeByCarIdx.delete(car.carIdx)
+          const pitLaneSec = entry === undefined ? null : time - entry
+          // iRacing changes the compound in the stall, before the pit exit (live, Spa 30.11.2026).
+          const tireBefore = this.pitEntryTireByCarIdx.get(car.carIdx)
+          this.pitEntryTireByCarIdx.delete(car.carIdx)
+          const tireNow = this.tireByCarIdx.get(car.carIdx)
           events.push({
             ...base,
             type: 'pit',
             car: eventCar(car),
             pit: 'out',
-            pitLaneSec: entry === undefined ? null : time - entry
+            pitLaneSec,
+            stallSec: car.lastStallSec,
+            fastestStop: this.isFastestStop(car.classId, pitLaneSec),
+            newTireCompound: tireBefore && tireNow && tireNow !== tireBefore ? tireNow : null
           })
         } else if (before.status !== 'out' && car.status === 'out') {
           events.push({ ...base, type: 'retire', car: eventCar(car) })
         }
+        if (car.incident && !before.incident) {
+          events.push({
+            ...base,
+            type: 'incident',
+            car: eventCar(car),
+            incident: car.incident,
+            involvedCars: [eventCar(car)],
+            lapDistPct: car.lapDistPct
+          })
+        }
+      }
+    }
+
+    if (frame.session.isRace) {
+      for (const car of frame.cars) {
+        const before = prevByIdx.get(car.carIdx)
+        if (!before || before.driverId === null || car.driverId === null || before.driverId === car.driverId) continue
+        events.push({ ...base, type: 'driverChange', car: eventCar(car), fromDriverName: before.name })
+      }
+    }
+
+    // Only on a lap change seen live, so a director started late reports no old counts.
+    const toGo = frame.session.lapsToGo
+    const toGoBefore = prev.session.lapsToGo
+    if (toGo !== null && toGoBefore !== null && toGo === toGoBefore - 1 && toGo >= 2 && toGo <= LAPS_TO_GO_MAX) {
+      if (!this.lapsToGoSeen.has(toGo)) {
+        this.lapsToGoSeen.add(toGo)
+        events.push({ ...base, type: 'lapsToGo', lapsToGo: toGo })
       }
     }
 
@@ -174,11 +296,33 @@ export class EventDetector {
     if (flagNow !== flagBefore && flagNow !== null) {
       // Green only counts as a restart. The race start comes from the session state below.
       const restart = flagBefore === 'caution' || flagBefore === 'red'
-      const show = flagNow !== 'green' ? flagNow !== 'white' || frame.session.isRace : restart
+      const show = flagNow !== 'green' ? flagNow !== 'white' || (frame.session.isRace && !this.finalLapShown) : restart
       if (show) events.push({ ...base, type: 'flag', flag: flagNow })
+      if (show && flagNow === 'white') this.finalLapShown = true
+    }
+    if (!this.finalLapShown && isFinalLap(frame.session) && !isFinalLap(prev.session)) {
+      this.finalLapShown = true
+      events.push({ ...base, type: 'flag', flag: 'white' })
     }
     if (frame.session.isRace && frame.session.state === 'racing' && prev.session.state !== 'racing' && prev.session.state !== null) {
       events.push({ ...base, type: 'flag', flag: 'green' })
+    }
+    // iRacing also sets the bit before the start, there it is no news.
+    if (isOneToGo(frame.session.flags) && !isOneToGo(prev.session.flags)) events.push({ ...base, type: 'flag', flag: 'oneToGo' })
+
+    if (!frame.pace) this.paceSeen.clear()
+    else if (frame.pace.restart) {
+      const carsByIdx = new Map(frame.cars.map((car) => [car.carIdx, car]))
+      for (const mark of PACE_MARKS) {
+        const cars = frame.pace.cars.flatMap((entry) => {
+          const car = carsByIdx.get(entry.carIdx)
+          const key = `${mark}:${entry.carIdx}`
+          if (entry.mark !== mark || !car || this.paceSeen.has(key)) return []
+          this.paceSeen.add(key)
+          return [eventCar(car)]
+        })
+        if (cars.length > 0) events.push({ ...base, type: 'pace', pace: mark, car: cars[0], involvedCars: cars })
+      }
     }
 
     // Class winner: the class leader completes a lap under the chequered flag.

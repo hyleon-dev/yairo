@@ -1,9 +1,10 @@
 import {
   DIRECTOR_SETTING_RANGES,
   TOWER_CLASS_VIEWS,
-  TOWER_MODES,
+  availableTowerModes,
   type DirectorFrame,
-  type DirectorSettings
+  type DirectorSettings,
+  type TowerMode
 } from '../../../shared/director'
 import { messages } from '../../../shared/messages'
 import { Dropdown } from '../../control/src/Dropdown'
@@ -21,6 +22,11 @@ interface TowerControlsProps {
   onChange: (patch: Partial<DirectorSettings['tower']>) => void
 }
 
+// Keeps the selected mode in the list, also when its data is gone.
+function towerModeOptions(frame: DirectorFrame | null, selected: TowerMode): TowerMode[] {
+  const modes = availableTowerModes(frame)
+  return modes.includes(selected) ? modes : [...modes, selected]
+}
 
 export function TowerControls({ settings, frame, classId, onClass, onChange }: TowerControlsProps) {
   const range = (key: string) => DIRECTOR_SETTING_RANGES[key]
@@ -34,10 +40,57 @@ export function TowerControls({ settings, frame, classId, onClass, onChange }: T
         <Dropdown
           ariaLabel={m.towerMode}
           value={settings.mode}
-          options={TOWER_MODES.map((mode) => ({ value: mode, label: m.towerModes[mode] }))}
+          options={towerModeOptions(frame, settings.mode).map((mode) => ({ value: mode, label: m.towerModes[mode] }))}
           onChange={(mode) => onChange({ mode: mode as DirectorSettings['tower']['mode'] })}
         />
       </Field>
+      <ToggleSwitch
+        label={m.towerHeader}
+        checked={settings.towerHeader}
+        onChange={(towerHeader) => onChange({ towerHeader })}
+      />
+      <ToggleSwitch label={m.towerSof} checked={settings.towerSof} onChange={(towerSof) => onChange({ towerSof })} />
+      <ToggleSwitch
+        label={m.towerElapsed}
+        checked={settings.towerElapsed}
+        onChange={(towerElapsed) => onChange({ towerElapsed })}
+      />
+      <ToggleSwitch
+        label={m.towerLapsToGo}
+        checked={settings.towerLapsToGo}
+        onChange={(towerLapsToGo) => onChange({ towerLapsToGo })}
+      />
+      {settings.towerLapsToGo && (
+        <Field label={m.towerLapsToGoFrom}>
+          <NumberInput
+            value={settings.towerLapsToGoFrom}
+            min={range('towerLapsToGoFrom')?.min}
+            max={range('towerLapsToGoFrom')?.max}
+            onChange={(towerLapsToGoFrom) => onChange({ towerLapsToGoFrom })}
+          />
+        </Field>
+      )}
+      <ToggleSwitch
+        label={m.towerReplayBadge}
+        checked={settings.towerReplayBadge}
+        onChange={(towerReplayBadge) => onChange({ towerReplayBadge })}
+      />
+      <ToggleSwitch
+        label={m.towerTeamNames}
+        checked={settings.towerTeamNames}
+        onChange={(towerTeamNames) => onChange({ towerTeamNames })}
+      />
+      <ToggleSwitch label={m.towerLapFlyout} checked={settings.lapFlyout} onChange={(lapFlyout) => onChange({ lapFlyout })} />
+      {settings.lapFlyout && (
+        <Field label={m.towerLapFlyoutSec}>
+          <NumberInput
+            value={settings.lapFlyoutSec}
+            min={range('lapFlyoutSec')?.min}
+            max={range('lapFlyoutSec')?.max}
+            onChange={(lapFlyoutSec) => onChange({ lapFlyoutSec })}
+          />
+        </Field>
+      )}
       <Field label={m.towerMaxRows}>
         <NumberInput
           value={settings.maxRows}

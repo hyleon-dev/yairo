@@ -1,6 +1,6 @@
 .incidents {
   display: flex;
-  gap: 18px;
+  gap: 16px;
   background: var(--panel-bg);
   border: var(--panel-border);
   border-radius: var(--radius-lg);
@@ -16,15 +16,14 @@
 }
 
 .incidents-label {
-  font-size: var(--font-label);
-  letter-spacing: 0.1em;
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
   margin-bottom: 2px;
 }
 
 .incidents-val {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 1;
 }
 

@@ -40,6 +40,7 @@ export const LMU_OFFSETS = {
   scoringInfo: {
     mTrackName: 0,
     mSession: 64,
+    mStartET: 328,
     mCurrentET: 68,
     mEndET: 76,
     mMaxLaps: 84,

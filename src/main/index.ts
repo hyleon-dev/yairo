@@ -12,10 +12,16 @@ import {fetchNews} from './newsService'
 import {DirectorService} from './director/directorService'
 import {DirectorPresets} from './director/directorPresets'
 import {handleDirectorApi} from './director/directorApi'
+import {ObsService} from './director/obsService'
+import {CarImages} from './director/carImages'
+import {sanitizeObsConnection, type ObsConnectionUpdate} from '../shared/obs'
+import {SessionPersistence, SessionStore} from './director/sessionStore'
+import {isCameraTarget, resolveCameraTarget} from '../shared/cameraTargets'
+import {DefaultCameraGroup, defaultGroupName} from './director/defaultCamera'
 import type {PresetManager} from './presetManager'
 import {applyClassConfig, sanitizeClassConfig} from '../shared/directorClasses'
 import {DEFAULT_DIRECTOR_SETTINGS} from '../shared/director'
-import type {BattlePair, BroadcastGraphicId, DirectorFrame, DirectorSettings, DirectorState} from '../shared/director'
+import type {BattlePair, BroadcastGraphicId, DirectorCarStints, DirectorFrame, DirectorSettings, DirectorState} from '../shared/director'
 import {
   IPC,
   DIRECTOR_PRESET_CHANNELS,
@@ -24,6 +30,7 @@ import {
   SIMULATOR_IDS,
   isOverlaySupported,
   type AnyOverlaySettings,
+  type CameraTarget,
   type AppConfig,
   type ColorCorrectionMode,
   type ConnectionStatus,
@@ -50,6 +57,19 @@ const configStore = new ConfigStore()
 const overlayServer = new OverlayServer()
 const presets = new OverlayPresets(configStore)
 const driverStatsStore = new DriverStatsStore()
+// Trading Paints puts the paints of the session drivers here.
+const carImages = new CarImages(
+  join(app.getPath('userData'), 'director-cache'),
+  join(app.getPath('documents'), 'iRacing', 'paint')
+)
+const obs = new ObsService({
+  publish: (status) => {
+    const win = windowManager.directorWindow
+    if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_OBS_STATUS, status)
+  },
+  settings: () => directorPresets().settings().obs,
+  loadConnection: () => configStore.getObs()
+})
 const director = new DirectorService({
   openWindow: (onClosed) =>
     windowManager.openDirectorWindow(
@@ -64,13 +84,37 @@ const director = new DirectorService({
   saveOnAir: (onAir) => directorPresets().setSettings('onAir', onAir),
   setSimBattles: (pair, focusCarIdx) =>
     sim.setBattles(pair, focusCarIdx, directorPresets().settings().battle.trendLaps),
+  setSimPitWindow: (carIdx, extraSec) => {
+    const trackId = latestDirectorFrame?.session.trackId
+    const manualLossBySimName = trackId === undefined ? {} : (directorPresets().pitLoss()[String(trackId)] ?? {})
+    sim.setPitWindow({carIdx, manualLossBySimName, extraSec})
+  },
+  setSimLiveLap: (carIdx) => sendLiveLap(carIdx),
+  setSimHistoryCars: (request) => sim.setHistoryCars(request),
+  setSimTeamCar: (request) => sim.setTeamCar(request),
+  loadTeamDrivers: (carNumber) => directorPresets().teamDrivers()[carNumber] ?? [],
+  loadGapsSettings: () => directorPresets().settings().gaps,
+  setSimStintsCar: (carIdx) => {
+    // The worker sends the stints of the new car with the next frame.
+    if (carIdx === null) publishDirectorStints(null)
+    sim.setStintsCar(carIdx)
+  },
   setSimEnabled: (enabled) => {
     sim.setDirectorEnabled(enabled)
+    obs.setActive(enabled)
+    if (enabled) carImages.start()
+    else carImages.stop()
+    directorSession.reset()
+    defaultCamera.reset()
     if (!enabled) publishDirectorFrame(null)
   },
   publish: publishDirectorState,
   loadEventSettings: () => directorPresets().settings().events,
   loadFavoriteSettings: () => directorPresets().settings().favorite,
+  loadReplaySettings: () => directorPresets().settings().replay,
+  loadLowerThirdSettings: () => directorPresets().settings().lowerThird,
+  sendReplay: (command) => sim.replay(command),
+  focusCamera: (carIdx, groupId) => sim.focusCamera(carIdx, groupId),
   publishEvents: (log) => {
     const win = windowManager.directorWindow
     if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_EVENTS, log)
@@ -78,6 +122,18 @@ const director = new DirectorService({
     overlayServer.broadcast(IPC.DIRECTOR_EVENTS, log)
   }
 })
+const defaultCamera = new DefaultCameraGroup()
+const directorSessionStore = new SessionStore(join(app.getPath('userData'), 'director-sessions'))
+const directorSession = new SessionPersistence(directorSessionStore, {
+  exportMain: () => director.exportMain(),
+  restore: (saved) => {
+    if (!latestDirectorFrame) return
+    sim.restoreDirectorTracking(saved.worker, saved.cars)
+    director.restore(saved.main, saved.savedAt, latestDirectorFrame)
+  },
+  sessionChanged: () => director.clearRestoredNotice()
+})
+
 // Created on the first director start, so the default preset file only appears once the mode is used.
 let directorPresetsInstance: DirectorPresets | null = null
 
@@ -159,28 +215,71 @@ function publishDirectorState(state: DirectorState): void {
   overlayServer.broadcast(IPC.DIRECTOR_STATE, state)
 }
 
+let latestDirectorStints: DirectorCarStints | null = null
+
+function publishDirectorStints(stints: DirectorCarStints | null): void {
+  latestDirectorStints = stints
+  const win = windowManager.directorWindow
+  if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_STINTS, stints)
+  overlayServer.broadcast(IPC.DIRECTOR_STINTS, stints)
+}
+
+function sendLiveLap(carIdx: number | null): void {
+  const {liveLapReference, liveLapHoldSec} = directorPresets().settings().liveLap
+  sim.setLiveLap({carIdx, reference: liveLapReference, holdSec: liveLapHoldSec})
+}
+
 function publishDirectorSettings(): DirectorSettings {
   const settings = directorPresets().settings()
   const win = windowManager.directorWindow
   if (win && !win.isDestroyed()) {
     win.webContents.send(IPC.DIRECTOR_SETTINGS, settings)
     win.webContents.send(IPC.DIRECTOR_CLASSES, directorPresets().classes())
+    win.webContents.send(IPC.DIRECTOR_PIT_LOSS, directorPresets().pitLoss())
+    win.webContents.send(IPC.DIRECTOR_TEAM_DRIVERS, directorPresets().teamDrivers())
+    win.webContents.send(IPC.DIRECTOR_SUN_CORRECTION, directorPresets().sunCorrection())
   }
+  sim.setSunCorrections(directorPresets().sunCorrection())
+  // Manual pit loss of the new preset.
+  director.refreshPitWindow()
   overlayServer.broadcast(IPC.DIRECTOR_SETTINGS, settings)
-  // The worker needs the trend laps for the battle.
-  const state = director.getState()
-  sim.setBattles(state.battle, state.focusCarIdx, settings.battle.trendLaps)
+  // The worker needs the trend laps, the gaps setting, the drivers of the preset and the live lap settings.
+  director.refreshBattles()
+  director.refreshTeamCar()
+  sendLiveLap(director.getState().liveLapCarIdx)
   return settings
 }
 
 // Director window and OBS graphics. null clears the data, e.g. after a disconnect.
 let latestDirectorFrame: DirectorFrame | null = null
 
-function publishDirectorFrame(frame: DirectorFrame | null): void {
+// False if the target is not available in this sim.
+function focusCameraTarget(target: CameraTarget): boolean {
+  const action = resolveCameraTarget(latestDirectorFrame, target)
+  if (action?.kind === 'sim') sim.focusCameraTarget(target)
+  else if (action?.kind === 'car') sim.focusCamera(action.carIdx, null)
+  return action !== null
+}
+
+// The director window gets the live frame, the broadcast graphics the frame at the picture time.
+function withCarImages(frame: DirectorFrame): DirectorFrame {
+  return {
+    ...frame,
+    cars: frame.cars.map((car) => {
+      const urls = carImages.get(car.carIdx)
+      return urls ? { ...car, carImage: urls.car, helmetImage: urls.helmet } : car
+    })
+  }
+}
+
+function publishDirectorFrame(frame: DirectorFrame | null, display: DirectorFrame | null = frame): void {
+  const trackChanged = frame !== null && frame.session.trackId !== latestDirectorFrame?.session.trackId
   latestDirectorFrame = frame
+  // The manual pit loss is per track.
+  if (trackChanged) director.refreshPitWindow()
   const win = windowManager.directorWindow
   if (win && !win.isDestroyed()) win.webContents.send(IPC.DIRECTOR_FRAME, frame)
-  overlayServer.broadcast(IPC.DIRECTOR_FRAME, frame)
+  overlayServer.broadcast(IPC.DIRECTOR_FRAME, display)
 }
 
 function appConfig(): AppConfig {
@@ -369,13 +468,20 @@ function registerIpcHandlers(): void {
   registerDirectorHandlers()
 }
 
+function startDirector(): void {
+  directorPresets()
+  director.start()
+  publishDirectorSettings()
+}
+
+// Start parameter: opens the TV director right away, e.g. "YAiRO.exe --director".
+const START_DIRECTOR_ARG = '--director'
+
 function registerDirectorHandlers(): void {
   ipcMain.handle(IPC.DIRECTOR_STATE_GET, () => director.getState())
 
   ipcMain.handle(IPC.DIRECTOR_START, () => {
-    directorPresets()
-    director.start()
-    publishDirectorSettings()
+    startDirector()
     return director.getState()
   })
 
@@ -402,9 +508,66 @@ function registerDirectorHandlers(): void {
   ipcMain.handle(IPC.DIRECTOR_EVENTS_GET, () => director.getEvents())
   ipcMain.handle(IPC.DIRECTOR_EVENT_SHOW, (_evt, id: number) => director.showEvent(id))
   ipcMain.handle(IPC.DIRECTOR_EVENTS_CLEAR, () => director.clearEvents())
+  ipcMain.handle(IPC.DIRECTOR_REPLAY_EVENTS, (_evt, ids: unknown) => {
+    if (Array.isArray(ids)) director.replayEvents(ids.filter((id): id is number => Number.isInteger(id)))
+    return director.getState()
+  })
+  ipcMain.handle(IPC.DIRECTOR_REPLAY_HIGHLIGHTS, () => {
+    director.playHighlights()
+    return director.getState()
+  })
+  ipcMain.handle(IPC.DIRECTOR_REPLAY_LIVE, () => director.replayLive())
+  ipcMain.handle(IPC.DIRECTOR_MARK, () => {
+    director.mark()
+    return director.getState()
+  })
+  ipcMain.handle(IPC.DIRECTOR_HIGHLIGHT_SET, (_evt, id: number, on: boolean) => director.setHighlight(id, on === true))
 
   ipcMain.handle(IPC.DIRECTOR_SETTINGS_GET, () => directorPresets().settings())
 
+  ipcMain.handle(IPC.DIRECTOR_PIT_LOSS_GET, () => directorPresets().pitLoss())
+  ipcMain.handle(IPC.DIRECTOR_PIT_LOSS_SET, (_evt, trackId: unknown, simName: unknown, sec: unknown) => {
+    if (!Number.isInteger(trackId) || typeof simName !== 'string') return directorPresets().pitLoss()
+    const config = directorPresets().setPitLoss(trackId as number, simName, typeof sec === 'number' ? sec : null)
+    director.refreshPitWindow()
+    return config
+  })
+  ipcMain.handle(IPC.DIRECTOR_PIT_WINDOW_CAR_SET, (_evt, carIdx: number | null) => director.setPitWindowCar(carIdx))
+  ipcMain.handle(IPC.DIRECTOR_LIVE_LAP_CAR_SET, (_evt, carIdx: number | null) => director.setLiveLapCar(carIdx))
+  ipcMain.handle(IPC.DIRECTOR_STINTS_CAR_SET, (_evt, carIdx: number | null) => director.setStintsCar(carIdx))
+  ipcMain.handle(IPC.DIRECTOR_STINTS_GET, () => latestDirectorStints)
+  ipcMain.handle(IPC.DIRECTOR_HISTORY_CARS_SET, (_evt, carIdxs: number[] | null) => director.setHistoryCars(carIdxs))
+  ipcMain.handle(IPC.DIRECTOR_RIVAL_TOGGLE, (_evt, carIdx: number) => director.toggleRival(carIdx))
+  ipcMain.handle(IPC.DIRECTOR_RIVALS_CLEAR, () => director.clearRivals())
+  ipcMain.handle(IPC.DIRECTOR_CAMERA_HOLD_SET, (_evt, hold: unknown) => director.setCameraHold(hold === true))
+  ipcMain.handle(IPC.DIRECTOR_OBS_STATUS_GET, () => obs.getStatus())
+  ipcMain.handle(IPC.DIRECTOR_OBS_CONNECTION_SET, (_evt, update: unknown) => {
+    const raw = (update && typeof update === 'object' ? update : {}) as Partial<ObsConnectionUpdate>
+    configStore.setObs(sanitizeObsConnection(raw), typeof raw.password === 'string' ? raw.password : null)
+    obs.reconnect()
+    return obs.getStatus()
+  })
+  ipcMain.handle(IPC.DIRECTOR_OBS_SCENE_SET, (_evt, scene: unknown) =>
+    typeof scene === 'string' ? obs.setScene(scene) : 'No scene given'
+  )
+  ipcMain.handle(IPC.DIRECTOR_OBS_RESULT_DISMISS, () => obs.dismissResult())
+  ipcMain.handle(IPC.DIRECTOR_SUN_CORRECTION_GET, () => directorPresets().sunCorrection())
+  ipcMain.handle(IPC.DIRECTOR_SUN_CORRECTION_SET, (_evt, trackId: unknown, hours: unknown) => {
+    if (!Number.isInteger(trackId) || typeof hours !== 'number') return directorPresets().sunCorrection()
+    const config = directorPresets().setSunCorrection(trackId as number, hours)
+    sim.setSunCorrections(config)
+    return config
+  })
+  ipcMain.handle(IPC.DIRECTOR_TEAM_DRIVERS_GET, () => directorPresets().teamDrivers())
+  ipcMain.handle(IPC.DIRECTOR_TEAM_DRIVERS_SET, (_evt, carNumber: unknown, names: unknown) => {
+    if (typeof carNumber !== 'string' || !Array.isArray(names)) return directorPresets().teamDrivers()
+    const config = directorPresets().setTeamDrivers(carNumber, names.filter((name) => typeof name === 'string'))
+    director.refreshTeamCar()
+    return config
+  })
+  ipcMain.handle(IPC.DIRECTOR_PIT_WINDOW_EXTRA_SET, (_evt, sec: unknown) =>
+    director.setPitWindowExtra(typeof sec === 'number' ? sec : 0)
+  )
   ipcMain.handle(IPC.DIRECTOR_CLASSES_GET, () => directorPresets().classes())
   ipcMain.handle(IPC.DIRECTOR_CLASSES_SET, (_evt, config: unknown) =>
     directorPresets().setClasses(sanitizeClassConfig(config))
@@ -425,6 +588,19 @@ function registerDirectorHandlers(): void {
     sim.focusCamera(carIdx, Number.isInteger(groupId) ? groupId : null)
   })
 
+  ipcMain.handle(IPC.DIRECTOR_CAMERA_TARGET, (_evt, target: unknown) => {
+    if (director.getState().active && isCameraTarget(target)) focusCameraTarget(target)
+  })
+  ipcMain.handle(IPC.DIRECTOR_SIM_UI_SET, (_evt, hidden: unknown) => {
+    if (director.getState().active) sim.setSimUiHidden(hidden === true)
+  })
+
+  ipcMain.handle(IPC.DIRECTOR_RESTORE_DISCARD, () => {
+    if (director.getState().restoredAt === null) return director.getState()
+    sim.discardDirectorTracking()
+    directorSession.discard()
+    return director.discardRestored()
+  })
   ipcMain.handle(IPC.DIRECTOR_OVERLAYS_HIDDEN_SET, (_evt, hidden: boolean) =>
     director.setOverlaysHidden(hidden === true)
   )
@@ -608,13 +784,26 @@ function registerSimEvents(): void {
   sim.on('flags', (data) => {
     broadcastToOverlays(IPC.FLAGS_UPDATE, data)
   })
-  sim.on('directorFrame', (data) => {
+  sim.on('directorFrame', (data, display) => {
     if (!director.getState().active) return
     // Before the event detection, so events carry the shown class names.
-    const frame = applyClassConfig(data, directorPresets().classes())
-    publishDirectorFrame(frame)
+    const frame = withCarImages(applyClassConfig(data, directorPresets().classes()))
+    publishDirectorFrame(frame, display ? withCarImages(applyClassConfig(display, directorPresets().classes())) : frame)
+    directorSession.handleFrame(frame)
     director.handleFrame(frame)
+    obs.handleFrame(frame)
+    const cameraSwitch = defaultCamera.handleFrame(frame, defaultGroupName(directorPresets().settings().camera, frame.sim))
+    if (cameraSwitch) sim.focusCamera(cameraSwitch.carIdx, cameraSwitch.groupId)
   })
+  sim.on('carAppearance', (data) => carImages.setAppearance(data))
+  // Only for the broadcast graphics, the director window just picks the cars.
+  sim.on('directorHistory', (data) => {
+    if (director.getState().active) overlayServer.broadcast(IPC.DIRECTOR_HISTORY, data)
+  })
+  sim.on('directorStints', (data) => {
+    if (director.getState().active) publishDirectorStints(data)
+  })
+  sim.on('directorTrackingState', (simulator, state) => directorSession.handleTrackingState(simulator, state))
   sim.on('trackShape', (data) => {
     trackShape = data
     broadcastToOverlays(IPC.TRACK_SHAPE_UPDATE, data)
@@ -648,12 +837,14 @@ function registerSimEvents(): void {
 }
 
 app.whenReady().then(() => {
+  directorSessionStore.cleanup(Date.now())
   registerIpcHandlers()
   registerSimEvents()
 
   createControlWindow()
   syncOverlayWindows()
   sim.start(configStore.getGlobal().simulator)
+  if (process.argv.includes(START_DIRECTOR_ARG)) startDirector()
   overlayServer.setApiHandler((method, url) =>
     handleDirectorApi(method, url, {
       state: () => director.getState(),
@@ -663,19 +854,46 @@ app.whenReady().then(() => {
       events: () => director.getEvents(),
       setGraphicOnAir: (id, onAir) => director.setGraphicOnAir(id, onAir),
       focusCamera: (carIdx) => sim.focusCamera(carIdx, null),
+      focusCameraTarget,
+      setSimUiHidden: (hidden) => sim.setSimUiHidden(hidden),
       setBattle: (pair) => director.setBattle(pair),
       setFocusCar: (carIdx) => director.setFocusCar(carIdx),
       setLowerThirdCar: (carIdx) => director.setLowerThirdCar(carIdx),
       setFavoriteCar: (carIdx) => director.setFavoriteCar(carIdx),
+      setPitWindowCar: (carIdx) => director.setPitWindowCar(carIdx),
+      setLiveLapCar: (carIdx) => director.setLiveLapCar(carIdx),
+      setStintsCar: (carIdx) => director.setStintsCar(carIdx),
+      setHistoryCars: (carIdxs) => director.setHistoryCars(carIdxs),
+      toggleRival: (carIdx) => director.toggleRival(carIdx),
+      clearRivals: () => director.clearRivals(),
+      setCameraHold: (hold) => director.setCameraHold(hold),
       showEvent: (id) => director.showEvent(id),
+      replayEvent: (id) => director.replayEvents([id]),
+      replayLatest: () => director.replayLatest(),
+      playHighlights: () => director.playHighlights(),
+      replayLive: () => director.replayLive(),
+      mark: () => director.mark(),
       setOverlaysHidden: (hidden) => director.setOverlaysHidden(hidden),
       setTowerMode: (mode) => {
         directorPresets().setSettings('tower', {mode})
         publishDirectorSettings()
       },
-      setTowerClass: (classId) => director.setTowerClass(classId)
+      setTowerClass: (classId) => director.setTowerClass(classId),
+      obs: () => {
+        const {state, currentScene, scenes} = obs.getStatus()
+        return {state, currentScene, scenes}
+      },
+      setObsScene: (scene) => {
+        const error = obs.sceneError(scene)
+        if (!error)
+          void obs.setScene(scene).then((failed) => {
+            if (failed) console.warn(`[obs] ${failed}`)
+          })
+        return error
+      }
     })
   )
+  overlayServer.setImageFiles((file) => carImages.filePath(file))
   overlayServer.start()
   seedOverlaySettings()
 

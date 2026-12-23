@@ -2,6 +2,8 @@ import { FakeIRacingSDK } from './irsdkFake'
 import { IrsdkClient } from './irsdkClient'
 import type {
   CameraInfo,
+  SplitTimeInfo,
+  Driver,
   DriverInfo,
   SessionInfo,
   SessionList,
@@ -10,8 +12,17 @@ import type {
   WeekendInfo
 } from './irsdkTypes'
 import { flairNameToIsoCode } from '../../nationFlags'
-import { FLAG_BITS, type TireWheelData, type TiresData, type TrackSurfaceStatus } from '../../../shared/types'
+import {
+  FLAG_BITS,
+  type CameraTarget,
+  type TireWheelData,
+  type TiresData,
+  type TrackSurfaceStatus
+} from '../../../shared/types'
+import { CAMERA_STATE_UI_HIDDEN } from './irsdkBroadcast'
+import { parseDegrees, parseEventDate, timeLimitSec } from '../core/raceClock'
 import type {
+  CarAppearance,
   SimCamera,
   SimCameraGroup,
   SimCar,
@@ -19,10 +30,32 @@ import type {
   SimSession,
   SimSessionState,
   SimSkies,
+  SimReplayCommand,
   SimSnapshot,
   SimSource,
   SimWeather
 } from '../snapshot'
+
+const appearances = new WeakMap<Driver, CarAppearance | undefined>()
+
+// Cached per DriverInfo object, which only changes with a session update.
+function carAppearance(driver: Driver): CarAppearance | undefined {
+  if (appearances.has(driver)) return appearances.get(driver)
+  const appearance = driver.CarPath
+    ? {
+        userId: driver.UserID,
+        teamId: driver.TeamID ?? 0,
+        carPath: String(driver.CarPath),
+        carDesign: String(driver.CarDesignStr ?? ''),
+        numberDesign: String(driver.CarNumberDesignStr ?? ''),
+        helmetDesign: String(driver.HelmetDesignStr ?? ''),
+        number: driver.CarNumberRaw ?? 0,
+        sponsors: [driver.CarSponsor_1 ?? 0, driver.CarSponsor_2 ?? 0] as [number, number]
+      }
+    : undefined
+  appearances.set(driver, appearance)
+  return appearance
+}
 
 export interface IrsdkLike {
   startSDK(): boolean
@@ -33,7 +66,11 @@ export interface IrsdkLike {
   getWeekendInfo(): WeekendInfo | null
   getSessionInfo(): SessionList | null
   getCameraInfo?(): CameraInfo | null
+  getSplitTimeInfo?(): SplitTimeInfo | null
   switchCamera?(carNumber: string, groupNum: number): void
+  switchCameraTarget?(target: CameraTarget, groupNum: number): void
+  setCameraState?(state: number): void
+  replay?(command: SimReplayCommand): void
 }
 
 export function createIrsdk(): IrsdkLike {
@@ -70,6 +107,20 @@ export class IracingSource implements SimSource {
     this.sdk.switchCamera?.(String(driver.CarNumber), group)
   }
 
+  focusCameraTarget(target: CameraTarget): void {
+    this.sdk.switchCameraTarget?.(target, this.sdk.getTelemetry().CamGroupNumber?.value?.[0] ?? 0)
+  }
+
+  setSimUiHidden(hidden: boolean): void {
+    const state = this.sdk.getTelemetry().CamCameraState?.value?.[0]
+    if (state === undefined) return
+    this.sdk.setCameraState?.(hidden ? state | CAMERA_STATE_UI_HIDDEN : state & ~CAMERA_STATE_UI_HIDDEN)
+  }
+
+  replay(command: SimReplayCommand): void {
+    this.sdk.replay?.(command)
+  }
+
   read(): SimSnapshot | null {
     const raw = this.sdk.getTelemetry()
     if (!raw) return null
@@ -83,13 +134,16 @@ export class IracingSource implements SimSource {
 
     return {
       sim: 'iracing',
-      session: buildSession(raw, driverInfo, weekendInfo, sessionInfo),
+      session: { ...buildSession(raw, driverInfo, weekendInfo, sessionInfo), sectorStartPcts: sectorStarts(this.sdk.getSplitTimeInfo?.() ?? null), isTeamRace: weekendInfo ? weekendInfo.TeamRacing === 1 : undefined, driverRules: driverRules(weekendInfo) },
       ownCarIdx,
       focusCarIdx: resolveFocusCarIdx(raw, ownCarIdx),
       camera: buildCamera(raw, this.sdk.getCameraInfo?.() ?? null),
       isDriving,
       isReplay: isReplay(raw),
+      isReplayFile: weekendInfo?.SimMode === 'replay',
+      pictureTimeSec: pictureTime(raw, weekendInfo?.SimMode === 'replay'),
       radioCarIdx: raw.RadioTransmitCarIdx?.value?.[0] ?? -1,
+      simUiHidden: simUiHidden(raw),
       player: isDriving ? buildPlayerCar(raw, driverInfo) : null,
       cars: buildCars(raw, driverInfo, sessionInfo, ownCarIdx)
     }
@@ -112,6 +166,16 @@ function currentSession(raw: TelemetryVarList, sessionInfo: SessionList | null):
   return sessionInfo?.Sessions?.find((s) => s.SessionNum === currentSessionNum)
 }
 
+// Sector start points as lap fractions, first is 0. Undefined if iRacing sends none.
+export function sectorStarts(info: SplitTimeInfo | null): number[] | undefined {
+  const starts = (info?.Sectors ?? [])
+    .map((sector) => Number(sector.SectorStartPct))
+    .filter((pct) => Number.isFinite(pct) && pct >= 0 && pct < 1)
+    .sort((a, b) => a - b)
+  if (starts.length < 2) return undefined
+  return starts[0] === 0 ? starts : [0, ...starts]
+}
+
 function buildSession(
   raw: TelemetryVarList,
   driverInfo: DriverInfo | null,
@@ -127,12 +191,18 @@ function buildSession(
 
   return {
     sessionNum,
+    sessionKey: sessionKey(weekendInfo, sessionNum),
     sessionType: currentSession(raw, sessionInfo)?.SessionType ?? '',
     trackId: weekendInfo?.TrackID ?? -1,
     trackName: weekendInfo?.TrackDisplayName ?? '',
     trackLengthM: trackLengthMeters(weekendInfo),
     sessionTimeSec: raw.SessionTime?.value?.[0] ?? 0,
     timeRemainSec: raw.SessionTimeRemain?.value?.[0] ?? null,
+    timeTotalSec: timeLimitSec(raw.SessionTimeTotal?.value?.[0]),
+    timeOfDaySec: raw.SessionTimeOfDay?.value?.[0],
+    paceMode: raw.PaceMode?.value?.[0],
+    trackCoords: trackCoords(weekendInfo),
+    eventDate: parseEventDate(weekendInfo?.WeekendOptions?.Date),
     lapsRemain: raw.SessionLapsRemainEx?.value?.[0] ?? null,
     lapsTotal: lapsTotal(raw.SessionLapsTotal?.value?.[0]),
     state: sessionState(raw.SessionState?.value?.[0]),
@@ -154,6 +224,23 @@ function buildSession(
     incidentLimit: rawIncidentLimit != null ? String(rawIncidentLimit) : '',
     leaderCarIdx: raw.CarIdxPosition?.value?.findIndex((p) => p === 1) ?? -1
   }
+}
+
+function trackCoords(info: WeekendInfo | null): { latDeg: number; lonDeg: number } | undefined {
+  const latDeg = parseDegrees(info?.TrackLatitude)
+  const lonDeg = parseDegrees(info?.TrackLongitude)
+  return latDeg === null || lonDeg === null ? undefined : { latDeg, lonDeg }
+}
+
+function simUiHidden(raw: TelemetryVarList): boolean | undefined {
+  const state = raw.CamCameraState?.value?.[0]
+  return state === undefined ? undefined : (state & CAMERA_STATE_UI_HIDDEN) !== 0
+}
+
+function sessionKey(weekendInfo: WeekendInfo | null, sessionNum: number): string {
+  const subSessionId = weekendInfo?.SubSessionID ?? 0
+  if (subSessionId > 0) return `${subSessionId}|${sessionNum}`
+  return `offline|${weekendInfo?.TrackID ?? -1}|${weekendInfo?.TrackConfigName ?? ''}|${sessionNum}`
 }
 
 // irsdk_EngineWarnings bit for "pit speed limiter engaged"
@@ -218,6 +305,12 @@ function buildCars(
   const trackSurface = raw.CarIdxTrackSurface?.value ?? []
   const onPitRoad = raw.CarIdxOnPitRoad?.value ?? []
   const tireCompounds = raw.CarIdxTireCompound?.value ?? []
+  const p2pCounts = raw.CarIdxP2P_Count?.value ?? []
+  const p2pActive = raw.CarIdxP2P_Status?.value ?? []
+  const paceRows = raw.CarIdxPaceRow?.value ?? []
+  const paceLines = raw.CarIdxPaceLine?.value ?? []
+  const paceFlags = raw.CarIdxPaceFlags?.value ?? []
+  const tireNames = new Map((driverInfo?.DriverTires ?? []).map((tire) => [tire.TireIndex, tire.TireCompoundType]))
   // TODO SDK doc only says "race time behind leader". Not verified whether
   //  this is scoped to the car's own class or the overall race leader in a
   //  multiclass session.
@@ -227,14 +320,21 @@ function buildCars(
   const estTimes = raw.CarIdxEstTime?.value ?? []
   const rpms = raw.CarIdxRPM?.value ?? []
   const gears = raw.CarIdxGear?.value ?? []
+  const steers = raw.CarIdxSteer?.value ?? []
   // Black flag = drive-through penalty. Unverified whether iRacing fills this for other cars.
   const sessionFlags = raw.CarIdxSessionFlags?.value ?? []
   const playerCarPosition = raw.PlayerCarPosition?.value?.[0] ?? 0
 
   // Official session results stays for a driver once they've
   // set a valid time, even after they've left the server
+  const session = currentSession(raw, sessionInfo)
+  const isRace = (session?.SessionType ?? '').toLowerCase().includes('race')
+  // After the chequered flag only the official results count. PlayerCarPosition
+  // can show a registered car that never started as P1.
+  const state = sessionState(raw.SessionState?.value?.[0])
+  const raceOver = isRace && (state === 'checkered' || state === 'cooldown')
   const resultsByCarIdx = new Map<number, SessionResultsPosition>(
-    (currentSession(raw, sessionInfo)?.ResultsPositions ?? []).map((r) => [r.CarIdx, r])
+    (session?.ResultsPositions ?? []).map((r) => [r.CarIdx, r])
   )
 
   const driverByCarIdx = new Map((driverInfo?.Drivers ?? []).map((d) => [d.CarIdx, d]))
@@ -254,7 +354,8 @@ function buildCars(
     const driver = driverByCarIdx.get(carIdx)
     const result = resultsByCarIdx.get(carIdx)
     // "PlayerCarPosition" always refers to own car
-    const position = carIdx === ownCarIdx && playerCarPosition > 0 ? playerCarPosition : (positions[carIdx] ?? 0)
+    const livePosition = carIdx === ownCarIdx && playerCarPosition > 0 ? playerCarPosition : (positions[carIdx] ?? 0)
+    const position = raceOver ? (result?.Position ?? 0) : livePosition
 
     return {
       carIdx,
@@ -285,6 +386,10 @@ function buildCars(
       lapDistPct: lapDistPct[carIdx] ?? 0,
       onPitRoad: onPitRoad[carIdx] ?? false,
       tireCompound: tireCompounds[carIdx] ?? -1,
+      tireCompoundName: tireNames.get(tireCompounds[carIdx] ?? -1),
+      p2p: { count: p2pCounts[carIdx] ?? -1, active: p2pActive[carIdx] ?? false },
+      pace: { row: paceRows[carIdx] ?? -1, line: paceLines[carIdx] ?? -1, flags: paceFlags[carIdx] ?? 0 },
+      appearance: driver ? carAppearance(driver) : undefined,
       gapToLeaderSec: gapToLeader[carIdx] ?? 0,
       bestLapTime: bestLapTimes[carIdx] ?? -1,
       lastLapTime: lastLapTimes[carIdx] ?? -1,
@@ -293,13 +398,15 @@ function buildCars(
       currentLapTime: estTimes[carIdx] ?? -1,
       rpm: rpms[carIdx] ?? 0,
       gear: gears[carIdx] ?? 0,
+      steerRad: steers[carIdx],
       penalties: ((sessionFlags[carIdx] ?? 0) & FLAG_BITS.black) !== 0 ? 1 : 0,
       official: result
         ? {
             position: result.Position,
             lapsCompleted: result.LapsComplete,
             bestLapTime: result.FastestTime,
-            lastLapTime: result.LastTime
+            lastLapTime: result.LastTime,
+            gapToLeaderSec: isRace && typeof result.Time === 'number' ? result.Time : undefined
           }
         : undefined
     }
@@ -423,6 +530,21 @@ function buildWeather(raw: TelemetryVarList): SimWeather {
 // iRacing shows the live picture through the replay system too, e.g. while spectating.
 // IsReplayPlaying is then true, but the tape stays at its end.
 const LIVE_REPLAY_MAX_FRAMES_FROM_END = 60
+
+// Watching online, iRacing shows even the live race through the replay system, about 1 s behind
+// the telemetry (live check 20.12.2026). Undefined while driving and in replay files.
+function pictureTime(raw: TelemetryVarList, replayFile: boolean): number | null | undefined {
+  if (replayFile || !(raw.IsReplayPlaying?.value?.[0] ?? false)) return undefined
+  const time = raw.ReplaySessionTime?.value?.[0]
+  if (time === undefined) return undefined
+  return raw.ReplaySessionNum?.value?.[0] === raw.SessionNum?.value?.[0] ? time : null
+}
+
+function driverRules(info: WeekendInfo | null | undefined): SimSession['driverRules'] {
+  if (!info || info.TeamRacing !== 1) return undefined
+  const ruleSet = String(info.DCRuleSet ?? '')
+  return { ruleSet: ruleSet === 'None' ? '' : ruleSet, minDrivers: Number(info.MinDrivers) || 0, maxDrivers: Number(info.MaxDrivers) || 0 }
+}
 
 function isReplay(raw: TelemetryVarList): boolean {
   if (!(raw.IsReplayPlaying?.value?.[0] ?? false)) return false

@@ -49,4 +49,20 @@ export class LapHistory {
   get(carIdx: number): LapEntry[] {
     return this.byCarIdx.get(carIdx)?.laps ?? []
   }
+
+  exportState(): [carIdx: number, laps: LapEntry[]][] {
+    return [...this.byCarIdx].map(([carIdx, state]) => [carIdx, state.laps.map((lap) => ({ ...lap }))])
+  }
+
+  // Keeps the last seen lap time of cars already tracked, so their current lap is not added twice.
+  importState(entries: [carIdx: number, laps: LapEntry[]][]): void {
+    for (const [carIdx, laps] of entries) {
+      const current = this.byCarIdx.get(carIdx)
+      this.byCarIdx.set(carIdx, {
+        laps: laps.slice(-MAX_LAPS),
+        lastTime: current?.lastTime ?? laps[laps.length - 1]?.time ?? 0,
+        pit: current?.pit ?? false
+      })
+    }
+  }
 }

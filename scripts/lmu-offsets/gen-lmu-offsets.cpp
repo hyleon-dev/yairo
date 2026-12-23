@@ -61,6 +61,7 @@ int main() {
   printf("  scoringInfo: {\n");
   OFF(ScoringInfoV01, mTrackName);
   OFF(ScoringInfoV01, mSession);
+  OFF(ScoringInfoV01, mStartET);
   OFF(ScoringInfoV01, mCurrentET);
   OFF(ScoringInfoV01, mEndET);
   OFF(ScoringInfoV01, mMaxLaps);

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { DirectorCar, DirectorFrame } from '../../../../shared/director'
+import type { DirectorCar, DirectorFrame, DirectorPitWindow } from '../../../../shared/director'
 import type { TrackShape } from '../../../../shared/types'
 import { TRACK_MAP_SHAPES, TRACK_MAP_VIEW_BOX } from '../../../overlay/src/trackmaps/registry'
 
@@ -50,16 +50,20 @@ interface TrackMapGraphicProps {
   trackShape: TrackShape | null
   // Battle pair and car on camera, drawn larger with their code.
   highlighted: number[]
+  // Where the pit window car would rejoin. Drawn only on calibrated sim maps.
+  ghost: DirectorPitWindow | null
 }
 
-export function TrackMapGraphic({ frame, trackShape, highlighted }: TrackMapGraphicProps) {
+export function TrackMapGraphic({ frame, trackShape, highlighted, ghost }: TrackMapGraphicProps) {
   const pathRef = useRef<SVGPathElement>(null)
   const [dots, setDots] = useState<Dot[]>([])
+  const [ghostDot, setGhostDot] = useState<{ x: number; y: number; code: string } | null>(null)
   const shape = TRACK_MAP_SHAPES[String(frame.session.trackId)]
   const world = useMemo(() => (trackShape ? worldLayout(trackShape) : null), [trackShape])
 
   useLayoutEffect(() => {
     const cars = frame.cars.filter((car) => car.status !== 'out' && car.lapDistPct >= 0)
+    setGhostDot(null)
     if (world) {
       setDots(cars.flatMap((car) => (car.worldPos ? [{ car, ...world.project(car.worldPos) }] : [])))
       return
@@ -75,6 +79,11 @@ export function TrackMapGraphic({ frame, trackShape, highlighted }: TrackMapGrap
           return { car, x: point.x, y: point.y }
         })
       )
+      const ghostCar = ghost && frame.cars.find((car) => car.carIdx === ghost.carIdx)
+      if (ghost && ghost.ghostLapDistPct !== null && ghostCar) {
+        const point = pathEl.getPointAtLength(((1 + shape.offset + shape.direction * ghost.ghostLapDistPct) % 1) * totalLength)
+        setGhostDot({ x: point.x, y: point.y, code: ghostCar.code })
+      }
       return
     }
     setDots(
@@ -87,7 +96,7 @@ export function TrackMapGraphic({ frame, trackShape, highlighted }: TrackMapGrap
         }
       })
     )
-  }, [frame, shape, world])
+  }, [frame, shape, world, ghost])
 
   // Highlighted cars last, so they are drawn on top.
   const sorted = [...dots].sort((a, b) => Number(highlighted.includes(a.car.carIdx)) - Number(highlighted.includes(b.car.carIdx)))
@@ -116,12 +125,22 @@ export function TrackMapGraphic({ frame, trackShape, highlighted }: TrackMapGrap
     <div className="bc-map">
       <svg viewBox={viewBox} className="bc-map-svg">
         {outline}
+        {ghostDot && (
+          <g className="bc-map-ghost" style={{ transform: `translate(${ghostDot.x}px, ${ghostDot.y}px)` }}>
+            <circle r={HIGHLIGHT_RADIUS} />
+            <text className="bc-map-label" y={-HIGHLIGHT_RADIUS - 14}>
+              {ghostDot.code}
+            </text>
+          </g>
+        )}
         {sorted.map(({ car, x, y }) => {
           const big = highlighted.includes(car.carIdx)
           return (
             <g
               key={car.carIdx}
-              className={`bc-map-car ${car.status === 'pit' ? 'pit' : ''} ${big ? 'highlighted' : ''}`}
+              className={`bc-map-car ${car.status === 'pit' ? 'pit' : ''} ${big ? 'highlighted' : ''} ${
+                car.incident ? 'incident' : ''
+              }`}
               style={{ transform: `translate(${x}px, ${y}px)` }}
             >
               <circle r={big ? HIGHLIGHT_RADIUS : DOT_RADIUS} style={{ fill: car.classColorHex }} />

@@ -2,8 +2,8 @@
    file - everything else (design tokens below + every other .css file in the
    project) comes along transitively via the @import chain, so every class is
    available in every window without a separate import per component. */
-@import '../renderer/control/src/styles.css';
-@import '../renderer/control/src/elements.css';
+@import '../renderer/control/src/ui-base.css';
+@import '../renderer/control/src/control-center.css';
 @import '../renderer/overlay/src/styles.css';
 @import '../renderer/overlay/src/overlay-elements.css';
 @import 'flag-icons/css/flag-icons.min.css';
@@ -19,33 +19,28 @@
   --color-primary-hover: #5c93ff;
   --color-primary-light: #2dbae0;
   --color-accent: #e8401a; /* Default value that will be overwritten by sdkColors.ts */
-  --color-success: #2ecc71;
-  --color-success-soft: #58d68d;
-  --color-danger: #e74c3c;
+  --color-success: #4cc38a;
+  --color-danger: #e5484d;
   --color-hint: #3a7dff;
   --color-warning: #e8b93a;
-  --color-best: #b266ff;
+  --color-best: #a970ff;
 
   /* RGB triplets for colors reused at many different alpha values via rgba(var(...), a) */
   --color-primary-rgb: 58, 125, 255;
   --color-accent-rgb: 232, 64, 26;
-  --color-success-rgb: 46, 204, 113;
-  --color-danger-rgb: 231, 76, 60;
+  --color-success-rgb: 76, 195, 138;
+  --color-danger-rgb: 229, 72, 77;
   --color-hint-rgb: 58, 125, 255;
   --color-warning-rgb: 232, 185, 58;
   --color-white-rgb: 255, 255, 255;
   --color-black-rgb: 0, 0, 0;
-  --color-background-rgb: 10, 10, 14;
+  --color-background-rgb: 15, 15, 16;
 
-  /* Text colors */
-  --color-text: #e8e8f0; /* overlay panel text */
-  --color-text-light: #eee; /* control window text */
-  --color-text-secondary: #e0e0e0;
-  --color-text-soft: #c0c0cc;
-  --color-text-muted: #9090a0;
-  --color-text-dim: #6b6b80;
-  --color-text-faint: #3a3a48;
-  --color-text-gray: #999;
+  /* Overlay text roles: primary, secondary, muted, plus faint for empty placeholder rows */
+  --color-text: #ededed;
+  --color-text-muted: #a1a1a6;
+  --color-text-dim: #85858b;
+  --color-text-faint: #4a4a4f;
 
   /* Control window surfaces */
   --color-surface: #2a2d33;
@@ -66,12 +61,7 @@
   --radius-pill: 999px;
 
   /* Recurring font sizes */
-  --font-label-sm: 8px;
-  --font-label: 9px;
-  --font-caption: 10px;
   --font-body-sm: 11px;
   --font-body: 12px;
-  --font-body-lg: 13px;
   --font-md: 14px;
-  --font-header: 18px
 }

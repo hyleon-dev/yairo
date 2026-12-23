@@ -6,7 +6,7 @@ import { buildSnapshot, GreenFlagTimer, type LmuRestData, type NationalityLookup
 
 // Simulated LMU race for local dev without LMU running ("npm run dev:mock").
 // Builds an LmuFrame and runs it through the real buildSnapshot(), so only shared
-// memory and REST are faked. Kept simple: always in your own car, no pit stops.
+// memory and REST are faked. Kept simple: own car driven unless IRSDK_MOCK_SPECTATE=1, no pit stops.
 
 const FRAME_MS = 1000 / 30
 const SESSION_DURATION_SEC = 60 * 60
@@ -63,6 +63,8 @@ const ENTRIES: [string, string, string, string, string, string, number, number, 
   ['Mia Schulz', 'DE', '777', 'D Station Racing #777', 'Aston Martin Vantage AMR LMGT', 'GT3', 6, 40.4, true, 120]
 ]
 const PLAYER_ID = 0
+// Watch instead of drive, e.g. to test the TV director camera. The own car then runs as AI, like in LMU.
+const SPECTATING = process.env.IRSDK_MOCK_SPECTATE === '1'
 const GARAGE_CAR_ID = ENTRIES.length - 1
 
 interface FlagState {
@@ -168,8 +170,8 @@ export class FakeLmuSource implements SimSource {
   private readonly line = buildTrackLine()
   private readonly cars = createCars()
   private readonly rest: LmuRestData = {
-    focusCarId: -1,
-    cameraGroupId: -1,
+    focusCarId: SPECTATING ? PLAYER_ID : -1,
+    cameraGroupId: SPECTATING ? 4 : -1,
     nationalities: fakeNationalities(this.cars),
     standings: fakeStandings(this.cars),
     pitMenu: { veTargetPct: 100, pitStopTimeSec: 42.5 },
@@ -190,6 +192,12 @@ export class FakeLmuSource implements SimSource {
   }
 
   attach(): void {}
+
+  focusCamera(carIdx: number, groupId: number | null): void {
+    if (!SPECTATING) return
+    this.rest.focusCarId = carIdx
+    if (groupId !== null) this.rest.cameraGroupId = groupId
+  }
 
   waitForFrame(): boolean {
     const remaining = FRAME_MS - (Date.now() - this.lastTickAt)
@@ -274,7 +282,7 @@ export class FakeLmuSource implements SimSource {
       numPenalties: car.id === PLAYER_ID && flags.penalty ? 1 : 0,
       numPitstops: car.inGarage ? 1 : 0,
       isPlayer: car.id === PLAYER_ID,
-      control: car.id === PLAYER_ID ? 0 : 1,
+      control: car.id === PLAYER_ID && !SPECTATING ? 0 : 1,
       inPits: car.inGarage,
       place: order.indexOf(car) + 1,
       vehicleClass: car.scoringClass,
@@ -314,6 +322,7 @@ export class FakeLmuSource implements SimSource {
         vehicleModel: car.vehicleModel,
         vehicleClass: car.classEnum,
         frontTireCompoundIndex: 0,
+        frontTireCompoundName: 'Medium',
         overheating: false,
         partsDetached: car.id === PLAYER_ID,
         // Some fixed damage on the player car, so the Damage overlay has something to show.
@@ -332,6 +341,8 @@ export class FakeLmuSource implements SimSource {
         trackName: 'Fake Circuit',
         session: RACE_SESSION,
         currentET: this.currentET,
+        timeOfDay: (14 * 3600 + this.currentET) % 86400,
+        serverName: '-none-',
         maxLaps: 2147483647,
         lapDist: length,
         numVehicles: this.cars.length,

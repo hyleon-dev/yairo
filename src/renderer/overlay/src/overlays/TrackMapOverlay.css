@@ -65,7 +65,7 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 10px;
+  padding: 12px;
 }
 .trackmap--fallback .trackmap-svg {
   width: 180px;
@@ -76,7 +76,7 @@
   stroke-width: 3;
 }
 .trackmap-fallback-label {
-  font-size: var(--font-label);
+  font-size: var(--font-body-sm);
   color: var(--color-text-dim);
   text-align: center;
   max-width: 190px;

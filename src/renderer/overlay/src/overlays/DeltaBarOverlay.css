@@ -11,7 +11,8 @@
 .delta-bar-track {
   position: relative;
   height: 28px;
-  border: 2px solid var(--color-text);
+  border: 1px solid rgba(var(--color-white-rgb), 0.24);
+  background: rgba(var(--color-background-rgb), 0.6);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
@@ -40,7 +41,7 @@
 
 .delta-bar-number {
   font-size: var(--font-md);
-  font-weight: 700;
+  font-weight: 600;
 }
 .delta-bar-number--fast {
   color: var(--color-success);

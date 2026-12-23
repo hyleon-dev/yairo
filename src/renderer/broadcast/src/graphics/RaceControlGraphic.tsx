@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { DirectorEvent } from '../../../../shared/director'
-import { formatClock, formatLapTime, passedCodes } from '../../../../shared/directorFormat'
+import { formatClock, formatLapTime, involvedCarsOf, passedCodes, shortCompoundName, trackThird } from '../../../../shared/directorFormat'
 import { messages } from '../../../../shared/messages'
 
 const m = messages.broadcast
@@ -17,13 +17,31 @@ function eventText(event: DirectorEvent): string {
     case 'leader':
       return m.rcLeader(code, event.car?.className ?? '')
     case 'pit':
-      return event.pit === 'in' ? m.rcPitIn(code) : m.rcPitOut(code, event.pitLaneSec ?? null)
+      return event.pit === 'in'
+        ? m.rcPitIn(code)
+        : m.rcPitOut(
+            code,
+            event.pitLaneSec ?? null,
+            event.stallSec ?? null,
+            event.fastestStop === true,
+            event.newTireCompound ? shortCompoundName(event.newTireCompound) : null
+          )
     case 'winner':
       return m.rcWinner(code, event.car?.className ?? '')
     case 'retire':
       return m.rcRetire(code)
+    case 'driverChange':
+      return m.rcDriverChange(code, event.fromDriverName ?? '', event.car?.name ?? '')
+    case 'lapsToGo':
+      return m.rcLapsToGo(event.lapsToGo ?? 0)
+    case 'pace':
+      return m.rcPace(m.paceTitles[event.pace ?? 'endOfLine'], involvedCarsOf(event).map((car) => car.code))
     case 'flag':
       return event.flag ? m.towerFlags[event.flag] : ''
+    case 'bookmark':
+      return ''
+    case 'incident':
+      return m.rcIncident(event.incident ?? 'slow', involvedCarsOf(event).map((car) => car.code), trackThird(event.lapDistPct ?? 0))
   }
 }
 
@@ -46,7 +64,7 @@ export function RaceControlGraphic({ events }: { events: DirectorEvent[] }) {
     <div className="bc-rc">
       <div className="bc-battle-title">{m.rcTitle}</div>
       <div ref={listRef} className="bc-rc-list">
-        {events.slice(0, MAX_ENTRIES).map((event) => (
+        {events.filter((event) => event.type !== 'bookmark').slice(0, MAX_ENTRIES).map((event) => (
           // Keyed by id, so only new entries slide in.
           <div key={event.id} className={`bc-rc-entry bc-value-in bc-rc-${event.type}`}>
             <span className="bc-rc-time">{formatClock(event.sessionTimeSec)}</span>

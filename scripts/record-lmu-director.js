@@ -19,7 +19,7 @@ const outDir = path.join(__dirname, '..', 'lmu-recordings')
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 const outPath = path.join(outDir, `director-${stamp}.jsonl`)
 
-const SESSION_WATCH = ['session', 'maxLaps', 'numVehicles', 'gamePhase', 'yellowFlagState', 'sectorFlag', 'startLight',
+const SESSION_WATCH = ['session', 'startET', 'maxLaps', 'numVehicles', 'gamePhase', 'yellowFlagState', 'sectorFlag', 'startLight',
   'numRedLights', 'inRealtime', 'gameMode', 'serverName', 'raining', 'darkCloud', 'cloudCoverage', 'avgPathWetness']
 // Printed to the console. place and totalLaps are only written to the file.
 const CAR_PRINT = ['inPits', 'pitState', 'control', 'individualPhase', 'finishStatus', 'serverScored', 'inGarageStall',
@@ -39,6 +39,7 @@ function parseSession(buf) {
   return {
     trackName: str(buf, b + s.mTrackName, 64),
     session: buf.readInt32LE(b + s.mSession),
+    startET: round(buf.readFloatLE(b + s.mStartET)),
     currentET: round(buf.readDoubleLE(b + s.mCurrentET)),
     endET: round(buf.readDoubleLE(b + s.mEndET)),
     maxLaps: buf.readInt32LE(b + s.mMaxLaps),
@@ -152,7 +153,7 @@ async function main() {
       }
       if (prevSession.session !== session.session) prevCars.clear()
     } else {
-      console.log(`track ${show(session.trackName)}, session ${session.session}, phase ${session.gamePhase}, ${session.numVehicles} cars`)
+      console.log(`track ${show(session.trackName)}, session ${session.session}, startET ${session.startET}, phase ${session.gamePhase}, ${session.numVehicles} cars`)
     }
     prevSession = session
 
@@ -234,7 +235,7 @@ async function main() {
 
   const status = setInterval(() => {
     const s = prevSession
-    if (s) console.log(`-- et ${s.currentET}s, session ${s.session}, phase ${s.gamePhase}, ${records} records`)
+    if (s) console.log(`-- et ${s.currentET}s, startET ${s.startET}, session ${s.session}, phase ${s.gamePhase}, ${records} records`)
   }, 30000)
 
   process.on('SIGINT', () => {

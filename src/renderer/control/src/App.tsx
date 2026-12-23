@@ -19,23 +19,23 @@ import {
   colorCorrectionFilterId
 } from '../../../shared/colorCorrectionFilters'
 import { messages } from '../../../shared/messages'
-import { OverlaySettingsPanel, TargetLapTimeInputs } from './OverlaySettingsPanel'
-import { AccentColorPopup } from './AccentColorPopup'
+import { OverlaySettingsPanel } from './OverlaySettingsPanel'
+import { OverlayPreview } from './OverlayPreview'
+import { TargetLapTimeField } from './TargetLapTimeField'
 import { SimulatorPicker } from './SimulatorPicker'
 import { NewsModal } from './NewsModal'
 import { PresetPicker } from './PresetPicker'
 import { DialogModal } from './Modals'
 import { OptionsModal } from './OptionsModal'
-import {SimHints, ToggleSwitch} from "./Elements";
-import { SimulatorContext } from "./simulatorContext";
-import {Camera, Check, Link, X} from "lucide-react";
+import { SimHints, ToggleSwitch } from './Elements'
+import { SimulatorContext } from './simulatorContext'
+import { Camera, Check, Link, X } from 'lucide-react'
 
 const m = messages.control
 const mNews = messages.news
 const mPresets = messages.presets
 
-// Applies an accent color live to the Control Center's own CSS variables.
-// Used for the saved config.accentColor and for the picker's live preview.
+// Applies an accent color live to this window's CSS variables.
 function previewAccentColor(hex: string): void {
   document.documentElement.style.setProperty('--color-accent', hex)
   document.documentElement.style.setProperty('--color-accent-rgb', hexToRgbTriplet(hex))
@@ -48,17 +48,20 @@ function applyColorCorrectionMode(mode: ColorCorrectionMode): void {
   document.documentElement.style.filter = mode === 'none' ? '' : `url(#${colorCorrectionFilterId(mode)})`
 }
 
+type NewsModalState = { entries: NewsEntry[]; startup: boolean }
+type Feedback = { id: OverlayId; kind: 'copied' | 'saved' | 'failed' }
+
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [connection, setConnection] = useState<ConnectionStatus>({ connected: false, needsSetup: false })
   const [settings, setSettings] = useState<Partial<Record<OverlayId, AnyOverlaySettings>>>({})
-  const [copiedOverlayId, setCopiedOverlayId] = useState<OverlayId | null>(null)
-  const [screenshotOverlayId, setScreenshotOverlayId] = useState<{ id: OverlayId; ok: boolean } | null>(null)
+  const [selectedId, setSelectedId] = useState<OverlayId | null>(null)
+  const [copied, setCopied] = useState<Feedback | null>(null)
+  const [screenshot, setScreenshot] = useState<Feedback | null>(null)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
   const [screenshotsEnabled, setScreenshotsEnabled] = useState(false)
-  const [accentColorPickerOpen, setAccentColorPickerOpen] = useState(false)
   const [news, setNews] = useState<NewsEntry[]>([])
-  const [newsModalEntries, setNewsModalEntries] = useState<NewsEntry[] | null>(null)
+  const [newsModal, setNewsModal] = useState<NewsModalState | null>(null)
   const [presets, setPresets] = useState<PresetState | null>(null)
   const [centerConfirmOpen, setCenterConfirmOpen] = useState(false)
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -66,16 +69,11 @@ export default function App() {
 
   useEffect(() => {
     window.overlayApi.getConfig().then(setConfig)
-    // Query the current connection status once at start.
-    // Do not just wait for the next connected/disconnected event.
-    // iRacing may already be running when this window opens.
-    // Then the worker connects right away, before this listener is registered,
-    // and the one-off broadcast would be missed.
+    // Ask once at start. The sim may already be connected before this listener exists.
     window.overlayApi.getConnectionStatus().then(setConnection)
     window.overlayApi.getUpdateStatus().then(setUpdateStatus)
     window.overlayApi.getNews().then(setNews)
-    // Set once via OVERLAY_SCREENSHOTS=1 env var at app start (see main/index.ts).
-    // Does not change at runtime, so no subscription is needed.
+    // Set once via OVERLAY_SCREENSHOTS=1 at app start (see main/index.ts).
     window.overlayApi.getScreenshotsEnabled().then(setScreenshotsEnabled)
 
     const unsubConfig = window.overlayApi.onConfigUpdated(setConfig)
@@ -102,8 +100,6 @@ export default function App() {
     }
   }, [])
 
-  // Load and watch settings for all overlays once the config is known.
-  // The config holds the list of overlay ids.
   useEffect(() => {
     if (!config) return
 
@@ -119,8 +115,6 @@ export default function App() {
     return () => unsubs.forEach((unsub) => unsub())
   }, [config?.overlays.map((o) => o.id).join(',')])
 
-  // Applied live here too, not just from the picker popup.
-  // This way settings saved in an earlier session also take effect on startup.
   useEffect(() => {
     if (!config) return
     previewAccentColor(config.accentColor)
@@ -132,27 +126,33 @@ export default function App() {
   }, [config?.colorCorrectionMode])
 
   useEffect(() => {
-    if (newsModalEntries) return
+    if (newsModal) return
     const urgent = news.filter((entry) => !entry.seen && entry.priority === 'high')
-    if (urgent.length > 0) setNewsModalEntries(urgent)
+    if (urgent.length > 0) setNewsModal({ entries: urgent, startup: true })
   }, [news])
 
-  if (!config) return <div className="app">{m.loading}</div>
+  if (!config) return <div className="app cc-loading">{m.loading}</div>
 
   const markNewsSeen = (ids: string[]) => {
     window.overlayApi.markNewsSeen(ids)
     setNews((prev) => prev.map((entry) => (ids.includes(entry.id) ? { ...entry, seen: true } : entry)))
   }
 
+  // Startup news count as read when closed, otherwise the window would open again right away.
   const closeNewsModal = () => {
-    if (newsModalEntries) markNewsSeen(newsModalEntries.map((entry) => entry.id))
-    setNewsModalEntries(null)
+    if (newsModal?.startup) markNewsSeen(newsModal.entries.map((entry) => entry.id))
+    setNewsModal(null)
   }
 
   const bannerNews = news.find((entry) => !entry.seen)
+  const seenNewsIds = new Set(news.filter((entry) => entry.seen).map((entry) => entry.id))
 
-  const toggleOverlay = (id: string, enabled: boolean) => {
-    window.overlayApi.setOverlay(id as never, { enabled })
+  const overlays = config.overlays.filter((overlay) => isOverlaySupported(config.simulator, overlay.id))
+  const selected = overlays.find((overlay) => overlay.id === selectedId) ?? overlays[0]
+  const selectedSettings = selected ? settings[selected.id] : undefined
+
+  const toggleOverlay = (id: OverlayId, enabled: boolean) => {
+    window.overlayApi.setOverlay(id, { enabled })
   }
 
   const updateOverlaySettings = (id: OverlayId, patch: Partial<AnyOverlaySettings>) => {
@@ -161,8 +161,9 @@ export default function App() {
     })
   }
 
-  const toggleEditMode = () => {
-    window.overlayApi.setEditMode(!config.editMode)
+  const handleAccentColorChange = (hex: string) => {
+    previewAccentColor(hex)
+    window.overlayApi.setAccentColor(hex)
   }
 
   const handleColorCorrectionModeChange = (mode: ColorCorrectionMode) => {
@@ -170,168 +171,209 @@ export default function App() {
     window.overlayApi.setColorCorrectionMode(mode)
   }
 
-  const handleTargetLapTimeChange = (targetLapTimeSec: number) => {
-    window.overlayApi.setTargetLapTimeSec(targetLapTimeSec)
-  }
-
   const handleSimulatorChange = (simulator: SimulatorId) => {
     if (simulator === config.simulator) return
     window.overlayApi.setSimulator(simulator).then(setConfig)
   }
 
-  const simName = m.simulators[config.simulator].name
+  const flash = (set: (value: Feedback | null) => void, value: Feedback) => {
+    set(value)
+    setTimeout(() => set(null), 1500)
+  }
 
   const handleCopyUrl = (id: OverlayId) => {
-    const url = `http://127.0.0.1:${OVERLAY_SERVER_PORT}/overlays/${id}`
-    window.overlayApi.copyToClipboard(url)
-    setCopiedOverlayId(id)
-    setTimeout(() => setCopiedOverlayId((cur) => (cur === id ? null : cur)), 1500)
+    window.overlayApi.copyToClipboard(`http://127.0.0.1:${OVERLAY_SERVER_PORT}/overlays/${id}`)
+    flash(setCopied, { id, kind: 'copied' })
   }
 
   const handleScreenshot = (id: OverlayId) => {
     window.overlayApi.takeOverlayScreenshot(id).then((result) => {
-      setScreenshotOverlayId({ id, ok: result.success })
-      setTimeout(() => setScreenshotOverlayId((cur) => (cur?.id === id ? null : cur)), 1500)
+      flash(setScreenshot, { id, kind: result.success ? 'saved' : 'failed' })
     })
   }
 
+  const sim = m.simulators[config.simulator]
+  const isCopied = copied?.id === selected?.id
+  const shot = screenshot?.id === selected?.id ? screenshot : null
+
   return (
     <SimulatorContext.Provider value={config.simulator}>
-      <div className="app">
-        <div className="app-content">
-          {updateStatus?.available && (
-            <div className="update-banner">
-              <span>{m.updateAvailable(updateStatus.latestVersion ?? '')}</span>
-              <button
-                type="button"
-                className="update-banner-link"
-                onClick={() => updateStatus.url && window.overlayApi.openReleasePage(updateStatus.url)}
-              >
-                {m.updateAvailableLink}
-              </button>
-            </div>
-          )}
-          {bannerNews && (
-            <div className="update-banner">
-              <span>{bannerNews.title}</span>
-              <div className="news-banner-actions">
-                <button type="button" className="update-banner-link" onClick={() => setNewsModalEntries([bannerNews])}>
-                  {mNews.read}
-                </button>
+      <div className="app cc-app">
+        <header className="cc-header">
+          <h1 className="cc-brand">{m.appTitle}</h1>
+          <SimulatorPicker value={config.simulator} disabled={config.editMode} onChange={handleSimulatorChange} />
+          <span className={`status ${connection.connected ? 'ok' : 'off'}`}>
+            <span className="status-dot" />
+            {connection.connected ? m.connected(sim.name) : m.disconnected(sim.name)}
+          </span>
+        </header>
+
+        {(connection.needsSetup && sim.setupHint) || config.editMode || updateStatus?.available || bannerNews ? (
+          <div className="cc-banners">
+            {connection.needsSetup && sim.setupHint && <div className="update-banner warning">{sim.setupHint}</div>}
+            {config.editMode && <div className="update-banner warning">{m.editModeLockedHint}</div>}
+            {updateStatus?.available && (
+              <div className="update-banner">
+                <span>{m.updateAvailable(updateStatus.latestVersion ?? '')}</span>
                 <button
                   type="button"
-                  className="overlay-in-line-button"
-                  title={mNews.dismiss}
-                  onClick={() => markNewsSeen([bannerNews.id])}
+                  className="update-banner-link"
+                  onClick={() => updateStatus.url && window.overlayApi.openReleasePage(updateStatus.url)}
                 >
-                  <X />
+                  {m.updateAvailableLink}
                 </button>
               </div>
+            )}
+            {bannerNews && (
+              <div className="update-banner">
+                <span>{bannerNews.title}</span>
+                <div className="news-banner-actions">
+                  <button
+                    type="button"
+                    className="update-banner-link"
+                    onClick={() => setNewsModal({ entries: [bannerNews], startup: false })}
+                  >
+                    {mNews.read}
+                  </button>
+                  <button
+                    type="button"
+                    className="overlay-in-line-button"
+                    title={mNews.dismiss}
+                    aria-label={mNews.dismiss}
+                    onClick={() => markNewsSeen([bannerNews.id])}
+                  >
+                    <X />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        <div className="cc-toolbar">
+          {presets && (
+            <div className="cc-toolbar-item cc-toolbar-preset">
+              <PresetPicker api={window.overlayApi.presets} state={presets} kind="overlay" disabled={config.editMode} />
             </div>
           )}
-          <header>
-            <h1>{m.appTitle}</h1>
-            <span className={`status ${connection.connected ? 'ok' : 'off'}`}>
-              {connection.connected ? m.connected(simName) : m.disconnected(simName)}
-            </span>
-          </header>
-
-          <section>
-            <h2>{m.simulatorHeading}</h2>
-            <SimulatorPicker
-              value={config.simulator}
-              connected={connection.connected}
-              needsSetup={connection.needsSetup}
-              disabled={config.editMode}
-              onChange={handleSimulatorChange}
+          <div className="cc-toolbar-item">
+            <span className="cc-toolbar-label">{m.targetTimeHeader}</span>
+            <TargetLapTimeField
+              targetLapTimeSec={config.targetLapTimeSec}
+              onChange={(sec) => window.overlayApi.setTargetLapTimeSec(sec)}
             />
-          </section>
+          </div>
+        </div>
 
-          {presets && (
-            <section>
-              <h2>{mPresets.heading}</h2>
-              <PresetPicker api={window.overlayApi.presets} state={presets} kind="overlay" disabled={config.editMode} />
-            </section>
-          )}
-
-          {config.editMode && <p className="hint">{m.editModeLockedHint}</p>}
-
-          <section>
-            <h2>{m.targetTimeHeader}</h2>
-
-            <TargetLapTimeInputs
-                targetLapTimeSec={config.targetLapTimeSec}
-                onChange={handleTargetLapTimeChange}
-            />
-          </section>
-
-          <section>
-            <h2>{m.overlaysHeading}</h2>
-            <ul className="overlay-list">
-              {config.overlays.filter((overlay) => isOverlaySupported(config.simulator, overlay.id)).map((overlay) => (
-
-                <li key={overlay.id}>
-                  <div className="overlay-item-header">
-                    <ToggleSwitch
-                        checked={overlay.enabled}
-                        onChange={(checked) => toggleOverlay(overlay.id, checked)}
-                        label={overlay.name}
-                    />
-                    <SimHints hints={m.overlayHints[overlay.id]}/>
-                    <div className="overlay-spacer"></div>
-                    <button type="button" className="overlay-in-line-button" onClick={() => handleCopyUrl(overlay.id)}>
-                      {copiedOverlayId === overlay.id ? <Check style={{ color: 'var(--color-success)' }} /> : <Link />}
-                    </button>
-                    {screenshotsEnabled && (
-                      <button type="button" className="overlay-in-line-button" onClick={() => handleScreenshot(overlay.id)}>
-                        {screenshotOverlayId?.id === overlay.id
-                          ? screenshotOverlayId.ok
-                            ? <Check style={{ color: 'var(--color-success)' }} />
-                            : <X style={{ color: 'var(--color-danger)' }}  />
-                          : <Camera />}
-                      </button>
-                    )}
-                  </div>
-
-                  <OverlaySettingsPanel
-                    overlay={overlay}
-                    settings={settings[overlay.id]}
-                    onChange={(patch) => updateOverlaySettings(overlay.id, patch)}
+        <div className="cc-main">
+          <nav className="cc-list" aria-label={m.overlaysHeading}>
+            <ul>
+              {overlays.map((overlay) => (
+                <li
+                  key={overlay.id}
+                  className={`cc-row${overlay.id === selected?.id ? ' selected' : ''}${overlay.enabled ? ' on' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="cc-row-select"
+                    aria-current={overlay.id === selected?.id}
+                    onClick={() => setSelectedId(overlay.id)}
+                  >
+                    {overlay.name}
+                  </button>
+                  <ToggleSwitch
+                    checked={overlay.enabled}
+                    label={overlay.name}
+                    hideLabel
+                    onChange={(checked) => toggleOverlay(overlay.id, checked)}
                   />
                 </li>
               ))}
             </ul>
-          </section>
+          </nav>
+
+          {selected && (
+            <section className="cc-detail" aria-label={selected.name}>
+              <div className="cc-detail-head">
+                <h2>{selected.name}</h2>
+                <SimHints hints={m.overlayHints[selected.id]} />
+                <div className="cc-detail-actions">
+                  {screenshotsEnabled && (
+                    <button type="button" className="text-btn" onClick={() => handleScreenshot(selected.id)}>
+                      {shot ? shot.kind === 'saved' ? <Check /> : <X /> : <Camera />}
+                      {shot ? (shot.kind === 'saved' ? m.screenshotSaved : m.screenshotFailed) : m.screenshot}
+                    </button>
+                  )}
+                  <button type="button" className="text-btn" onClick={() => handleCopyUrl(selected.id)}>
+                    {isCopied ? <Check /> : <Link />}
+                    {isCopied ? m.copied : m.copyUrl}
+                  </button>
+                </div>
+              </div>
+              {selectedSettings && (
+                <>
+                  <OverlayPreview
+                    overlayId={selected.id}
+                    settings={selectedSettings}
+                    simulator={config.simulator}
+                    targetLapTimeSec={config.targetLapTimeSec}
+                  />
+                  <OverlaySettingsPanel
+                    overlayId={selected.id}
+                    settings={selectedSettings}
+                    onChange={(patch) => updateOverlaySettings(selected.id, patch)}
+                  />
+                </>
+              )}
+            </section>
+          )}
         </div>
 
         <footer className="app-footer">
-          <div className="app-footer-actions">
-            <button onClick={toggleEditMode}>{config.editMode ? m.editModeExit : m.editModeEnter}</button>
+          <div className="cc-footer-actions">
+            <button type="button" onClick={() => window.overlayApi.setEditMode(!config.editMode)}>
+              {config.editMode ? m.editModeExit : m.editModeEnter}
+            </button>
             <button type="button" className="secondary-btn" onClick={() => setOptionsOpen(true)}>
               {messages.options.footerBtn}
             </button>
             {news.length > 0 && (
-              <button type="button" className="secondary-btn" onClick={() => setNewsModalEntries(news)}>
+              <button type="button" className="secondary-btn" onClick={() => setNewsModal({ entries: news, startup: false })}>
                 {mNews.footerBtn}
               </button>
             )}
-            <button type="button" className="secondary-btn" onClick={() => window.overlayApi.director.start()}>
-              {directorActive ? messages.director.footerBtnActive : messages.director.footerBtn}
+            <button
+              type="button"
+              className="secondary-btn"
+              title={directorActive ? messages.director.activeHint : undefined}
+              onClick={() => window.overlayApi.director.start()}
+            >
+              {directorActive && <span className="status-dot cc-live-dot" aria-label={messages.director.activeHint} />}
+              {messages.director.footerBtn}
             </button>
           </div>
-          {updateStatus && <span className="app-version">{m.versionLabel(updateStatus.currentVersion)}</span>}
+          {updateStatus && <span className="cc-version">{m.versionLabel(updateStatus.currentVersion)}</span>}
         </footer>
 
-        {newsModalEntries && (
-          <NewsModal entries={newsModalEntries} updateStatus={updateStatus} onClose={closeNewsModal} />
+        {newsModal && (
+          <NewsModal
+            entries={newsModal.entries}
+            seenIds={seenNewsIds}
+            updateStatus={updateStatus}
+            onSeen={(id) => !seenNewsIds.has(id) && markNewsSeen([id])}
+            onClose={closeNewsModal}
+          />
         )}
 
-        {/* Hidden while one of its dialogs is open, shown again when that one closes. */}
-        {optionsOpen && !accentColorPickerOpen && !centerConfirmOpen && (
+        {/* Hidden while its confirm dialog is open, shown again when that one closes. */}
+        {optionsOpen && !centerConfirmOpen && (
           <OptionsModal
             accentColor={config.accentColor}
             colorCorrectionMode={config.colorCorrectionMode}
-            onEditAccentColor={() => setAccentColorPickerOpen(true)}
+            simulator={config.simulator}
+            relativeSettings={settings.relative}
+            targetLapTimeSec={config.targetLapTimeSec}
+            onAccentColorChange={handleAccentColorChange}
             onColorCorrectionModeChange={handleColorCorrectionModeChange}
             onCenterOverlays={() => setCenterConfirmOpen(true)}
             onClose={() => setOptionsOpen(false)}
@@ -354,18 +396,6 @@ export default function App() {
                 }
               }
             ]}
-          />
-        )}
-
-        {accentColorPickerOpen && (
-          <AccentColorPopup
-            initialColor={config.accentColor}
-            onPreview={(hex) => {
-              previewAccentColor(hex)
-              window.overlayApi.setAccentColor(hex)
-            }}
-            onSave={() => setAccentColorPickerOpen(false)}
-            onCancel={() => setAccentColorPickerOpen(false)}
           />
         )}
       </div>

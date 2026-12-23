@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { IPC, wsUrl, type TrackShape } from '../../../shared/types'
 import {
   inactiveDirectorState,
+  type DirectorCarStints,
   type DirectorEvent,
   type DirectorFrame,
+  type DirectorHistory,
   type DirectorSettings,
   type DirectorState
 } from '../../../shared/director'
@@ -21,6 +23,9 @@ export interface DirectorBridge {
   events: DirectorEvent[]
   // LMU only, null for iRacing (bundled maps by trackId).
   trackShape: TrackShape | null
+  // Stints of the chosen car (state.stintsCarIdx, else the favorite).
+  stints: DirectorCarStints | null
+  history: DirectorHistory | null
 }
 
 // Broadcast graphics only run as OBS/browser pages, so data always comes via WebSocket.
@@ -31,6 +36,8 @@ export function useDirectorBridge(): DirectorBridge {
   const [settings, setSettings] = useState<DirectorSettings | null>(null)
   const [events, setEvents] = useState<DirectorEvent[]>([])
   const [trackShape, setTrackShape] = useState<TrackShape | null>(null)
+  const [stints, setStints] = useState<DirectorCarStints | null>(null)
+  const [history, setHistory] = useState<DirectorHistory | null>(null)
 
   useEffect(() => {
     let socket: WebSocket | null = null
@@ -66,6 +73,8 @@ export function useDirectorBridge(): DirectorBridge {
         else if (channel === IPC.DIRECTOR_SETTINGS) setSettings(payload as DirectorSettings)
         else if (channel === IPC.DIRECTOR_EVENTS) setEvents(payload as DirectorEvent[])
         else if (channel === IPC.DIRECTOR_TRACK_SHAPE) setTrackShape(payload as TrackShape | null)
+        else if (channel === IPC.DIRECTOR_STINTS) setStints(payload as DirectorCarStints | null)
+        else if (channel === IPC.DIRECTOR_HISTORY) setHistory(payload as DirectorHistory | null)
       })
       current.addEventListener('close', () => {
         if (disposed || current !== socket) return
@@ -85,5 +94,5 @@ export function useDirectorBridge(): DirectorBridge {
     }
   }, [])
 
-  return { state, frame, settings, events, trackShape }
+  return { state, frame, settings, events, trackShape, stints, history }
 }

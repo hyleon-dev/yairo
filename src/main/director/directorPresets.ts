@@ -5,8 +5,14 @@ import {
   DEFAULT_DIRECTOR_SETTINGS,
   DIRECTOR_SETTING_RANGES,
   isAllowedDirectorText,
+  sanitizePitLossConfig,
+  sanitizeTeamDriversConfig,
+  sanitizeSunCorrectionConfig,
+  type SunCorrectionConfig,
+  type TeamDriversConfig,
   type DirectorClassConfig,
-  type DirectorSettings
+  type DirectorSettings,
+  type PitLossConfig
 } from '../../shared/director'
 import { sanitizeClassConfig } from '../../shared/directorClasses'
 import type { ConfigStore } from '../configStore'
@@ -40,6 +46,8 @@ function dropInvalidTexts(groups: Record<string, unknown>): number {
   return corrected
 }
 
+const BODY_KEYS = ['settings', 'classes', 'pitLoss', 'teamDrivers', 'sunCorrection']
+
 function sanitizeDirectorBody(body: PresetBody, dropUnknown: boolean): number {
   let corrected = 0
   if (isRecord(body.settings)) {
@@ -50,8 +58,11 @@ function sanitizeDirectorBody(body: PresetBody, dropUnknown: boolean): number {
     corrected++
   }
   if (body.classes !== undefined) body.classes = sanitizeClassConfig(body.classes)
+  if (body.pitLoss !== undefined) body.pitLoss = sanitizePitLossConfig(body.pitLoss)
+  if (body.teamDrivers !== undefined) body.teamDrivers = sanitizeTeamDriversConfig(body.teamDrivers)
+  if (body.sunCorrection !== undefined) body.sunCorrection = sanitizeSunCorrectionConfig(body.sunCorrection)
   if (dropUnknown) {
-    for (const key of Object.keys(body)) if (key !== 'settings' && key !== 'classes') delete body[key]
+    for (const key of Object.keys(body)) if (!BODY_KEYS.includes(key)) delete body[key]
   }
   return corrected
 }
@@ -114,6 +125,46 @@ export class DirectorPresets {
   setClasses(config: DirectorClassConfig): DirectorClassConfig {
     const clean = sanitizeClassConfig(config)
     this.manager.save({ classes: clean })
+    return clean
+  }
+
+  pitLoss(): PitLossConfig {
+    return sanitizePitLossConfig(this.manager.doc().pitLoss)
+  }
+
+  // null removes the value.
+  setPitLoss(trackId: number, simName: string, sec: number | null): PitLossConfig {
+    const config = this.pitLoss()
+    const track = { ...config[String(trackId)] }
+    if (sec === null || !Number.isFinite(sec)) delete track[simName]
+    else track[simName] = sec
+    const clean = sanitizePitLossConfig({ ...config, [String(trackId)]: track })
+    this.manager.save({ pitLoss: clean })
+    return clean
+  }
+
+  sunCorrection(): SunCorrectionConfig {
+    return sanitizeSunCorrectionConfig(this.manager.doc().sunCorrection)
+  }
+
+  // 0 removes the track.
+  setSunCorrection(trackId: number, hours: number): SunCorrectionConfig {
+    const clean = sanitizeSunCorrectionConfig({ ...this.sunCorrection(), [String(trackId)]: hours })
+    this.manager.save({ sunCorrection: clean })
+    return clean
+  }
+
+  teamDrivers(): TeamDriversConfig {
+    return sanitizeTeamDriversConfig(this.manager.doc().teamDrivers)
+  }
+
+  // Empty list removes the car.
+  setTeamDrivers(carNumber: string, names: string[]): TeamDriversConfig {
+    const config: Record<string, unknown> = { ...this.teamDrivers() }
+    delete config[carNumber]
+    if (names.length > 0) config[carNumber] = names
+    const clean = sanitizeTeamDriversConfig(config)
+    this.manager.save({ teamDrivers: clean })
     return clean
   }
 }

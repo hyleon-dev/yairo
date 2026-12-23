@@ -3,7 +3,7 @@ import type { DirectorCar, DirectorClass, DirectorFrame } from './director'
 import { applyClassConfig, moveClass, sanitizeClassConfig } from './directorClasses'
 
 function cls(classId: number, simName: string): DirectorClass {
-  return { classId, className: simName, simName, colorHex: '#fff', carCount: 1, strengthOfField: null }
+  return { classId, className: simName, simName, colorHex: '#fff', carCount: 1, strengthOfField: null, pitLossSec: null, pitLossSamples: 0, bestSectors: [], idealLapSec: null }
 }
 
 // Strongest first, like the worker sends it.

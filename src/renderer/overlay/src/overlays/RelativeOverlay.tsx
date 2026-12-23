@@ -1,6 +1,6 @@
 import { SIM_FEATURES, type RelativeData, type RelativeDriver, type RelativeOverlaySettings } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
-import { classPositionGradient, licBadgeStyle } from '../sdkColors'
+import { classPositionStrip, licBadgeStyle } from '../sdkColors'
 import './RelativeOverlay.css'
 import { iRating } from '../overlay-elements'
 
@@ -60,7 +60,7 @@ function DriverRow({
 
   return (
     <div className={rowClass} style={{ gridTemplateColumns: template }}>
-      <span className="col-pos" style={classPositionGradient(driver.classColorHex)}>
+      <span className="col-pos" style={classPositionStrip(driver.classColorHex)}>
         {driver.position}
       </span>
       <span className="col-num">#{driver.carNumber}</span>

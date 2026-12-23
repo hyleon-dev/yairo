@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, safeStorage } from 'electron'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import {
@@ -13,6 +13,14 @@ import {
   type SimulatorId
 } from '../shared/types'
 import { DEFAULT_OVERLAYS, mergeOverlays } from './overlayLayout'
+import { DEFAULT_OBS_CONNECTION, sanitizeObsConnection, type ObsConnectionConfig } from '../shared/obs'
+
+// Password encrypted with safeStorage (Windows: DPAPI, bound to the user), base64. Plain text only
+// where the system offers no encryption.
+interface StoredObs extends ObsConnectionConfig {
+  password: string | null
+  passwordEncrypted: boolean
+}
 
 export type GlobalConfig = Omit<AppConfig, 'overlays' | 'targetLapTimeSec'>
 
@@ -31,6 +39,7 @@ interface StoredConfig extends GlobalConfig {
   seenNewsIds: string[]
   directorWindowBounds: OverlayBounds | null
   activeDirectorPresetId: string | null
+  obs: StoredObs
 }
 
 function perSim<T>(value: (sim: SimulatorId) => T): Record<SimulatorId, T> {
@@ -48,7 +57,8 @@ const DEFAULT_STORED: StoredConfig = {
   activePresetBySim: {},
   seenNewsIds: [],
   directorWindowBounds: null,
-  activeDirectorPresetId: null
+  activeDirectorPresetId: null,
+  obs: { ...DEFAULT_OBS_CONNECTION, password: null, passwordEncrypted: false }
 }
 
 export class ConfigStore {
@@ -70,6 +80,7 @@ export class ConfigStore {
       seenNewsIds: _seenNewsIds,
       directorWindowBounds: _directorWindowBounds,
       activeDirectorPresetId: _activeDirectorPresetId,
+      obs: _obs,
       ...global
     } = this.stored
     return global
@@ -125,6 +136,28 @@ export class ConfigStore {
     this.update({ simulator })
   }
 
+  getObs(): { config: ObsConnectionConfig; password: string } {
+    const { password, passwordEncrypted, ...config } = this.stored.obs
+    if (!password) return { config, password: '' }
+    try {
+      return { config, password: passwordEncrypted ? safeStorage.decryptString(Buffer.from(password, 'base64')) : password }
+    } catch (err) {
+      console.error('Could not decrypt the OBS password:', err)
+      return { config, password: '' }
+    }
+  }
+
+  // password: null keeps the saved one, '' removes it.
+  setObs(config: ObsConnectionConfig, password: string | null): void {
+    let stored = { password: this.stored.obs.password, passwordEncrypted: this.stored.obs.passwordEncrypted }
+    if (password === '') stored = { password: null, passwordEncrypted: false }
+    else if (password !== null) {
+      const encrypted = safeStorage.isEncryptionAvailable()
+      stored = { password: encrypted ? safeStorage.encryptString(password).toString('base64') : password, passwordEncrypted: encrypted }
+    }
+    this.update({ obs: { ...sanitizeObsConnection(config), ...stored } })
+  }
+
   getSeenNewsIds(): readonly string[] {
     return this.stored.seenNewsIds
   }
@@ -162,7 +195,12 @@ export class ConfigStore {
           seenNewsIds: Array.isArray(saved.seenNewsIds) ? saved.seenNewsIds : DEFAULT_STORED.seenNewsIds,
           directorWindowBounds: saved.directorWindowBounds ?? null,
           activeDirectorPresetId:
-            typeof saved.activeDirectorPresetId === 'string' ? saved.activeDirectorPresetId : null
+            typeof saved.activeDirectorPresetId === 'string' ? saved.activeDirectorPresetId : null,
+          obs: {
+            ...sanitizeObsConnection(saved.obs),
+            password: typeof saved.obs?.password === 'string' ? saved.obs.password : null,
+            passwordEncrypted: saved.obs?.passwordEncrypted === true
+          }
         }
       }
     } catch (err) {

@@ -1,12 +1,29 @@
 import { parentPort, workerData } from 'worker_threads'
 import type { SimulatorId, TrackShape } from '../shared/types'
-import type { SimSource } from './sim/snapshot'
+import type { SimSnapshot, SimSource } from './sim/snapshot'
 import { buildFrameMessages, type DisplayWindows } from './sim/core/frame'
-import { buildDirectorFrame, setBattles, updateDirectorTracking } from './sim/core/director'
+import {
+  buildDirectorFrame,
+  buildDisplayFrame,
+  discardDirectorTracking,
+  exportDirectorTracking,
+  importDirectorTracking,
+  setBattles,
+  setPitWindow,
+  setLiveLap,
+  setStintsCar,
+  setHistoryCars,
+  setSunCorrections,
+  setTeamCar,
+  takeHistoryUpdate,
+  takeStintsUpdate,
+  updateDirectorTracking,
+  type DirectorTrackingExport
+} from './sim/core/director'
 import { IracingSource } from './sim/iracing/iracingSource'
 import { FakeLmuSource } from './sim/lmu/lmuFake'
 import { LmuSource } from './sim/lmu/lmuSource'
-import type { SimWorkerCommand, SimWorkerMessage } from './simWorkerMessages'
+import type { CarAppearanceEntry, SimWorkerCommand, SimWorkerMessage } from './simWorkerMessages'
 
 // Runs as its own worker thread (see simService.ts). Waiting for sim data is a
 // blocking native call that's effectively busy almost constantly while
@@ -20,12 +37,18 @@ const DISCONNECT_GRACE_MS = 2000
 const SESSION_HEARTBEAT_INTERVAL_MS = 10_000 // enough to keep the driver-history expiry date fresh
 // Director data covers the whole field, 10 Hz is enough for the graphics.
 const DIRECTOR_FRAME_INTERVAL_MS = 100
+const DIRECTOR_SAVE_INTERVAL_MS = 60_000
 
 let stopRequested = false
 // Director payloads and events are only built while the TV director mode runs.
 let directorEnabled = false
+let lastAppearance = ''
 // Camera commands are ignored while the user drives, for every way in (UI, HTTP API).
 let isDriving = false
+// No saving in a replay or replay file, the data there is not the live state.
+let isReplay = false
+// Set after the first tracked tick since the director started. Before that the data is from an older run.
+let trackedSinceEnable = false
 
 // number of drivers to display around the driver in focus and for class leaders
 const windows: DisplayWindows = {
@@ -42,14 +65,51 @@ parentPort?.on('message', (command: SimWorkerCommand) => {
       windows.standings = { ahead: command.ahead, behind: command.behind, topCount: command.topCount }
       break
     case 'set-director-enabled':
+      if (directorEnabled && !command.enabled) postTrackingState(exportDirectorTracking())
       directorEnabled = command.enabled
+      lastAppearance = ''
+      trackedSinceEnable = false
+      lastTrackingSaveAt = Date.now()
       log(`director ${directorEnabled ? 'enabled' : 'disabled'}`)
+      break
+    case 'restore-director-tracking':
+      importDirectorTracking(command.data, command.cars)
+      break
+    case 'discard-director-tracking':
+      discardDirectorTracking()
       break
     case 'set-battles':
       setBattles(command.pair, command.focusCarIdx, command.trendLaps)
       break
+    case 'set-pit-window':
+      setPitWindow(command.request)
+      break
+    case 'set-live-lap':
+      setLiveLap(command.request)
+      break
+    case 'set-stints-car':
+      setStintsCar(command.carIdx)
+      break
+    case 'set-sun-corrections':
+      setSunCorrections(command.config)
+      break
+    case 'set-team-car':
+      setTeamCar(command.request)
+      break
+    case 'set-history-cars':
+      setHistoryCars(command.request)
+      break
     case 'focus-camera':
       if (!isDriving) source.focusCamera?.(command.carIdx, command.groupId)
+      break
+    case 'focus-camera-target':
+      if (!isDriving) source.focusCameraTarget?.(command.target)
+      break
+    case 'set-sim-ui-hidden':
+      if (!isDriving) source.setSimUiHidden?.(command.hidden)
+      break
+    case 'replay':
+      if (!isDriving) source.replay?.(command.command)
       break
     case 'stop':
       stopRequested = true
@@ -59,6 +119,10 @@ parentPort?.on('message', (command: SimWorkerCommand) => {
 
 function post(message: SimWorkerMessage): void {
   parentPort?.postMessage(message)
+}
+
+function postTrackingState(state: DirectorTrackingExport | null): void {
+  if (state && trackedSinceEnable && !isReplay) post({ type: 'director-tracking-state', sim: source.name, state })
 }
 
 function createSource(simulator: SimulatorId): SimSource {
@@ -81,6 +145,7 @@ let lastSessionHeartbeatAt = 0
 let lastNeedsSetup = false
 let lastTrackShape: TrackShape | null | undefined
 let lastDirectorFrameAt = 0
+let lastTrackingSaveAt = 0
 
 function loop(): void {
   // Nothing left to schedule after this, so the worker thread ends on its own.
@@ -128,6 +193,17 @@ function loop(): void {
   setImmediate(loop)
 }
 
+// Sent only when it changes (new driver, driver change, new session).
+function postAppearance(snap: SimSnapshot): void {
+  const entries: CarAppearanceEntry[] = snap.cars.flatMap((car) =>
+    car.isLive && car.appearance ? [{ carIdx: car.carIdx, ...car.appearance }] : []
+  )
+  const key = JSON.stringify(entries)
+  if (key === lastAppearance) return
+  lastAppearance = key
+  post({ type: 'car-appearance', data: entries })
+}
+
 function publishFrame(): void {
   const snap = source.read()
   if (!snap) return
@@ -136,11 +212,24 @@ function publishFrame(): void {
   for (const message of buildFrameMessages(snap, windows)) post(message)
 
   if (directorEnabled) {
-    updateDirectorTracking(snap)
+    isReplay = snap.isReplay === true || snap.isReplayFile === true
+    postTrackingState(updateDirectorTracking(snap))
+    trackedSinceEnable = true
     const now = Date.now()
+    if (now - lastTrackingSaveAt >= DIRECTOR_SAVE_INTERVAL_MS) {
+      lastTrackingSaveAt = now
+      postTrackingState(exportDirectorTracking())
+    }
     if (now - lastDirectorFrameAt >= DIRECTOR_FRAME_INTERVAL_MS) {
       lastDirectorFrameAt = now
-      post({ type: 'director-frame', data: buildDirectorFrame(snap) })
+      const frame = buildDirectorFrame(snap)
+      const display = buildDisplayFrame(frame, snap)
+      post({ type: 'director-frame', data: frame, display: display === frame ? null : display })
+      const stints = takeStintsUpdate()
+      if (stints !== undefined) post({ type: 'director-stints', data: stints })
+      const history = takeHistoryUpdate(now)
+      if (history !== undefined) post({ type: 'director-history', data: history })
+      postAppearance(snap)
     }
   }
 

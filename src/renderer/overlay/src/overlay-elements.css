@@ -11,7 +11,7 @@
 
 .big-number {
   font-size: 48px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -20,9 +20,9 @@
 }
 
 .unit {
-  font-size: var(--font-body-lg);
+  font-size: var(--font-md);
   color: var(--color-text-muted);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 
@@ -30,7 +30,7 @@
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  color: var(--color-text-soft);
+  color: var(--color-text-muted);
   font-size: var(--font-body-sm);
   text-wrap: nowrap;
 }
@@ -41,9 +41,9 @@
   /* fixed width regardless of sign/digit count, so the layout always has
      enough room and stays stable whether a driver is gaining or losing. */
   display: inline-block;
-  min-width: 26px;
+  min-width: 28px;
   text-align: right;
-  color: var(--color-text-soft);
+  color: var(--color-text-muted);
   font-size: var(--font-body-sm);
 }
 .col-irchange--up {
@@ -66,8 +66,8 @@
 }
 
 .hint-led-text {
-  font-size: var(--font-label);
-  font-weight: 700;
+  font-size: var(--font-body-sm);
+  font-weight: 600;
   color: #000;
 }
 

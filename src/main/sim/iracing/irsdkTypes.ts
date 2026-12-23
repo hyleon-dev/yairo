@@ -14,19 +14,22 @@ export interface TelemetryVariable<T extends number | boolean = number> {
   value: T[]
 }
 
-type BoolVarName = 'IsOnTrack' | 'WeatherDeclaredWet' | 'IsReplayPlaying' | 'OnPitRoad' | 'LapDeltaToSessionBestLap_OK' | 'CarIdxOnPitRoad'
+type BoolVarName = 'IsOnTrack' | 'WeatherDeclaredWet' | 'IsReplayPlaying' | 'OnPitRoad' | 'LapDeltaToSessionBestLap_OK' | 'CarIdxOnPitRoad' | 'CarIdxP2P_Status'
 
 type NumberVarName =
   | 'AirTemp'
   | 'Brake'
   | 'CamCarIdx'
   | 'ReplayFrameNumEnd'
+  | 'ReplaySessionNum'
+  | 'ReplaySessionTime'
   | 'RadioTransmitCarIdx'
   | 'Skies'
   | 'Precipitation'
   | 'WindVel'
   | 'TrackWetness'
   | 'CamGroupNumber'
+  | 'CamCameraState'
   | 'CarIdxBestLapTime'
   | 'CarIdxEstTime'
   | 'CarIdxF2Time'
@@ -35,9 +38,14 @@ type NumberVarName =
   | 'CarIdxLapCompleted'
   | 'CarIdxLapDistPct'
   | 'CarIdxLastLapTime'
+  | 'CarIdxP2P_Count'
+  | 'CarIdxPaceFlags'
+  | 'CarIdxPaceLine'
+  | 'CarIdxPaceRow'
   | 'CarIdxPosition'
   | 'CarIdxRPM'
   | 'CarIdxSessionFlags'
+  | 'CarIdxSteer'
   | 'CarIdxTireCompound'
   | 'CarIdxTrackSurface'
   | 'Clutch'
@@ -51,6 +59,7 @@ type NumberVarName =
   | 'LapDeltaToSessionBestLap'
   | 'LapDistPct'
   | 'LapLastLapTime'
+  | 'PaceMode'
   | 'PitSvFuel'
   | 'PlayerCarDriverIncidentCount'
   | 'PlayerCarIdx'
@@ -66,6 +75,8 @@ type NumberVarName =
   | 'SessionTick'
   | 'SessionTime'
   | 'SessionTimeRemain'
+  | 'SessionTimeTotal'
+  | 'SessionTimeOfDay'
   | 'Speed'
   | 'Throttle'
   | 'TrackTempCrew'
@@ -97,6 +108,15 @@ export interface Driver {
   LicColor: number
   CurDriverIncidentCount: number
   FlairName?: string
+  TeamID?: number
+  CarPath?: string
+  // Look of car, number and helmet, e.g. "9,ff2929,000000,000000". Not in STRING_FIELDS, so read with String().
+  CarDesignStr?: unknown
+  CarNumberDesignStr?: unknown
+  HelmetDesignStr?: unknown
+  CarNumberRaw?: number
+  CarSponsor_1?: number
+  CarSponsor_2?: number
 }
 
 export interface DriverInfo {
@@ -108,10 +128,22 @@ export interface DriverInfo {
   DriverCarSLBlinkRPM: number
   DriverCarFuelMaxLtr: number
   DriverCarMaxFuelPct: number
+  // Compounds by CarIdxTireCompound index. Also there for spectators, the same list for all classes (live check).
+  DriverTires?: { TireIndex: number; TireCompoundType: string }[]
   Drivers: Driver[]
 }
 
 export interface WeekendInfo {
+  // 0 offline.
+  SubSessionID?: number
+  // "full" live, "replay" for a replay file.
+  SimMode?: string
+  // 1 = team race.
+  TeamRacing?: number
+  // e.g. "DriveFairShare_AllMustDrive", "None" without rules.
+  DCRuleSet?: string
+  MinDrivers?: number
+  MaxDrivers?: number
   TrackID: number
   TrackDisplayName: string
   TrackConfigName?: string
@@ -120,9 +152,14 @@ export interface WeekendInfo {
   TrackNumTurns?: number
   // e.g. "5.79 km"
   TrackLength: string
+  // Degrees, but as text with the unit "m", e.g. "27.450203 m" (live check 29.11.2026).
+  TrackLatitude?: string | number
+  TrackLongitude?: string | number
   WeekendOptions?: {
     // e.g. "17x" or "unlimited". A bare number comes back as number.
     IncidentLimit?: string | number
+    // Day of the event, ISO text. The YAML parser can turn it into a Date.
+    Date?: string | Date
   }
 }
 
@@ -132,6 +169,8 @@ export interface SessionResultsPosition {
   LapsComplete: number
   FastestTime: number
   LastTime: number
+  // Race: deficit to the overall leader, updated at each line crossing. Otherwise the best lap time.
+  Time: number
 }
 
 export interface SessionInfo {
@@ -150,6 +189,10 @@ export interface CameraGroup {
 
 export interface CameraInfo {
   Groups: CameraGroup[]
+}
+
+export interface SplitTimeInfo {
+  Sectors?: { SectorNum: number; SectorStartPct: number }[]
 }
 
 export interface SessionList {

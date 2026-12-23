@@ -1,6 +1,6 @@
-import { Crosshair, IdCard, Star, Video } from 'lucide-react'
+import { Crosshair, IdCard, Star, Swords, TriangleAlert, Video } from 'lucide-react'
 import type { BattlePair, DirectorFrame } from '../../../shared/director'
-import { formatGap, formatLapTime } from '../../../shared/directorFormat'
+import { formatGap, formatIRating, formatLapTime, formatPositionsGained, positionsGained } from '../../../shared/directorFormat'
 import { messages } from '../../../shared/messages'
 
 const m = messages.director
@@ -18,6 +18,13 @@ interface DriverListProps {
   onLowerThird: (carIdx: number) => void
   favoriteCarIdx: number | null
   onFavorite: (carIdx: number) => void
+  rivalCarIdxs: number[]
+  onRival: (carIdx: number) => void
+}
+
+function GainedCell({ gained }: { gained: number | null }) {
+  const className = gained ? (gained > 0 ? 'director-gained' : 'director-lost') : ''
+  return <td className={`director-num ${className}`}>{formatPositionsGained(gained)}</td>
 }
 
 export function DriverList({
@@ -30,11 +37,15 @@ export function DriverList({
   lowerThirdCarIdx,
   onLowerThird,
   favoriteCarIdx,
-  onFavorite
+  onFavorite,
+  rivalCarIdxs,
+  onRival
 }: DriverListProps) {
   if (!frame || frame.cars.length === 0) return <p className="hint">{m.noData}</p>
 
   const multiclass = frame.classes.length > 1
+  const { isRace } = frame.session
+  const hasRatings = frame.cars.some((car) => formatIRating(car.iRating) !== null || car.licString)
   return (
     <table className="director-drivers">
       <thead>
@@ -44,11 +55,14 @@ export function DriverList({
           <th>{m.colNumber}</th>
           <th>{m.colCode}</th>
           <th className="director-col-name">{m.colName}</th>
+          {hasRatings && <th>{m.colIRating}</th>}
+          {hasRatings && <th>{m.colSafetyRating}</th>}
           <th>{frame.session.isRace ? m.colGap : m.colGapBest}</th>
           <th>{m.colInterval}</th>
           <th>{m.colLast}</th>
           <th>{m.colBest}</th>
           <th>{m.colPits}</th>
+          {isRace && <th>{m.colGained}</th>}
           <th>{m.colBattle}</th>
           <th />
         </tr>
@@ -78,7 +92,24 @@ export function DriverList({
             >
               {car.code}
             </td>
-            <td className="director-col-name">{car.name}</td>
+            <td className="director-col-name">
+              {car.incident && (
+                <span className="director-incident" title={m.incidentHint[car.incident]}>
+                  <TriangleAlert />
+                </span>
+              )}
+              {car.name}
+            </td>
+            {hasRatings && <td className="director-num">{formatIRating(car.iRating) ?? '–'}</td>}
+            {hasRatings && (
+              <td>
+                {car.licString && (
+                  <span className="director-license" style={{ borderColor: car.licColorHex ?? undefined }}>
+                    {car.licString}
+                  </span>
+                )}
+              </td>
+            )}
             <td className="director-num">{formatGap(car.gapToClassLeaderSec, car.lapsDownToLeader)}</td>
             <td className="director-num">{formatGap(car.intervalSec, car.lapsDownToAhead)}</td>
             <td className="director-num">{formatLapTime(car.lastLapTime)}</td>
@@ -86,6 +117,7 @@ export function DriverList({
               {formatLapTime(car.bestLapTime)}
             </td>
             <td className="director-num">{car.status === 'pit' ? m.inPit : car.status === 'out' ? m.out : car.pitStops}</td>
+            {isRace && <GainedCell gained={positionsGained(car)} />}
             <td className="director-pick-cell">
               {(['a', 'b'] as const).map((slot) => {
                 const selected = (slot === 'a' ? battle?.aCarIdx : battle?.bCarIdx) === car.carIdx
@@ -136,6 +168,18 @@ export function DriverList({
                 }}
               >
                 <Star />
+              </button>
+              <button
+                type="button"
+                className={`director-pick-btn ${rivalCarIdxs.includes(car.carIdx) ? 'selected' : ''}`}
+                title={m.rivalPick}
+                disabled={favoriteCarIdx === null || car.carIdx === favoriteCarIdx}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onRival(car.carIdx)
+                }}
+              >
+                <Swords />
               </button>
             </td>
             <td>{car.carIdx === frame.camera?.carIdx && <Video className="director-camera-icon" aria-label={m.camera} />}</td>

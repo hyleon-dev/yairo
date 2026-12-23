@@ -55,7 +55,7 @@ function RevLedBar({ data }: { data: TelemetryData }) {
 function PedalBar({ pct, colorClass }: { pct: number; colorClass: string }) {
   return (
     <div className="pedal-bar-track">
-      <div className={`pedal-bar-fill ${colorClass}`} style={{ width: `${clamp01(pct) * 100}%` }} />
+      <div className={`pedal-bar-fill ${colorClass}`} style={{ transform: `scaleX(${clamp01(pct)})` }} />
     </div>
   )
 }

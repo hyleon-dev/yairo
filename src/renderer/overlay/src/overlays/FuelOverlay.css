@@ -4,7 +4,7 @@
   align-items: baseline;
   justify-content: center;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .fuel-large-value .unit {
@@ -12,7 +12,7 @@
 }
 
 .fuel-large-value-sub {
-  font-size: var(--font-body-lg);
+  font-size: var(--font-md);
   color: var(--color-text-muted);
   margin-bottom: 8px;
 }
@@ -22,12 +22,12 @@
   justify-content: center;
   gap: 20px;
   margin: 4px auto 0;
-  padding-top: 6px;
-  border-top: 1px solid rgba(var(--color-white-rgb), 0.07);
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--color-white-rgb), 0.08);
 }
 
 .fuel-history-row {
-  gap: 10px;
+  gap: 8px;
 }
 
 .fuel-stat {
@@ -38,12 +38,11 @@
 
 .fuel-stat-label {
   font-size: var(--font-body-sm);
-  letter-spacing: 0.06em;
   color: var(--color-text-dim);
   margin-bottom: 2px;
 }
 
 .fuel-stat-val {
-  font-size: var(--font-body-lg);
-  color: var(--color-text-soft);
+  font-size: var(--font-md);
+  color: var(--color-text);
 }

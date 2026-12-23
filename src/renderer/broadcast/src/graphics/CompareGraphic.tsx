@@ -1,8 +1,9 @@
-import type { DirectorCar } from '../../../../shared/director'
+import type { DirectorCar, ImageChoice } from '../../../../shared/director'
 import { formatLapTime } from '../../../../shared/directorFormat'
 import { messages } from '../../../../shared/messages'
 import { manufacturerLogoDataUri } from '../../../overlay/src/manufacturerLogos/registry'
 import { stagger } from '../anim'
+import { CarImage, HelmetImage } from '../CarImages'
 
 const m = messages.broadcast
 
@@ -23,17 +24,19 @@ function better(stat: Stat, side: 0 | 1): boolean {
   return stat.lower ? mine < other : mine > other
 }
 
-function Head({ car, side }: { car: DirectorCar; side: 'left' | 'right' }) {
+function Head({ car, side, images }: { car: DirectorCar; side: 'left' | 'right'; images: ImageChoice }) {
   const logo = manufacturerLogoDataUri(car.manufacturerLogoKey)
   return (
     <div className={`bc-compare-head ${side}`}>
       <span className="bc-battle-color" style={{ background: car.classColorHex }} />
       <span className="bc-battle-pos">{car.classPosition || '–'}</span>
       {logo && <img className="bc-battle-logo" src={logo} alt="" />}
+      <HelmetImage car={car} show={images.helmet} className="bc-compare-helmet" />
       <span className="bc-compare-names">
         <span className="bc-banner-code">{car.code}</span>
         <span className="bc-banner-name">{car.name}</span>
       </span>
+      <CarImage car={car} show={images.car} className="bc-compare-car" />
     </div>
   )
 }
@@ -42,7 +45,7 @@ function lapStat(label: string, a: number, b: number): Stat {
   return { label, values: [formatLapTime(a), formatLapTime(b)], raw: [a, b], lower: true }
 }
 
-export function CompareGraphic({ cars }: { cars: [DirectorCar, DirectorCar] }) {
+export function CompareGraphic({ cars, images }: { cars: [DirectorCar, DirectorCar]; images: ImageChoice }) {
   const [a, b] = cars
   const stats: Stat[] = [
     lapStat(m.compareBest, a.bestLapTime, b.bestLapTime),
@@ -67,10 +70,10 @@ export function CompareGraphic({ cars }: { cars: [DirectorCar, DirectorCar] }) {
       <div className="bc-compare-heads">
         {/* Keyed by car, so a new pair slides in. */}
         <div key={`a${a.carIdx}`} className="bc-value-in">
-          <Head car={a} side="left" />
+          <Head car={a} side="left" images={images} />
         </div>
         <div key={`b${b.carIdx}`} className="bc-value-in">
-          <Head car={b} side="right" />
+          <Head car={b} side="right" images={images} />
         </div>
       </div>
       <div className="bc-compare-stats bc-stagger">
