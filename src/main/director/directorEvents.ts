@@ -133,6 +133,8 @@ export class EventDetector {
   private finalLapShown = false
   // "mark:carIdx" of this caution. A car leaves the pace line for the pits and comes back with the same mark.
   private paceSeen = new Set<string>()
+  // A car that is out can drop out of the world and come back a few times. Report it once.
+  private retiredCarIdxs = new Set<number>()
 
   reset(): void {
     this.last = null
@@ -144,6 +146,7 @@ export class EventDetector {
     this.lapsToGoSeen.clear()
     this.finalLapShown = false
     this.paceSeen.clear()
+    this.retiredCarIdxs.clear()
   }
 
   // The first stop of a class sets the mark, it is not yet "fastest".
@@ -257,7 +260,8 @@ export class EventDetector {
             fastestStop: this.isFastestStop(car.classId, pitLaneSec),
             newTireCompound: tireBefore && tireNow && tireNow !== tireBefore ? tireNow : null
           })
-        } else if (before.status !== 'out' && car.status === 'out') {
+        } else if (before.status !== 'out' && car.status === 'out' && !this.retiredCarIdxs.has(car.carIdx)) {
+          this.retiredCarIdxs.add(car.carIdx)
           events.push({ ...base, type: 'retire', car: eventCar(car) })
         }
         if (car.incident && !before.incident) {

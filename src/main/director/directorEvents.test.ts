@@ -239,6 +239,16 @@ describe('EventDetector', () => {
     expect(later.filter((event) => event.type === 'winner')).toEqual([])
   })
 
+  it('reports a retired car once, also when it drops out of the world again', () => {
+    const detector = new EventDetector()
+    const retires = (status: DirectorCar['status']) =>
+      detector.update(frame([car(1, 1), car(2, 2, { status })])).filter((event) => event.type === 'retire')
+    retires('running')
+    expect(retires('out').map((event) => event.car?.carIdx)).toEqual([2])
+    expect(retires('pit')).toEqual([])
+    expect(retires('out')).toEqual([])
+  })
+
   it('starts fresh in a new session', () => {
     const events = run(frame([car(1, 1), car(2, 2)]), frame([car(2, 1), car(1, 2)], { sessionNum: 2 }))
     expect(events).toEqual([])

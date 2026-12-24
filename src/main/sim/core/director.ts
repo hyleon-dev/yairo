@@ -21,7 +21,6 @@ import type {
 } from '../../../shared/director'
 import type { SimCar, SimSnapshot } from '../snapshot'
 import { assignDriverCodes } from './driverCodes'
-import { displayDriverName } from './driverNames'
 import { computeClassPositions, computeStrengthOfField, isRaceSession, withFallbacks } from './standings'
 import { BattleTracker } from './battles'
 import { LiveRaceOrder } from './raceOrder'
@@ -381,7 +380,7 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
     onTrackCars.map((car) => ({
       carIdx: car.carIdx,
       driverId: car.driverId ?? null,
-      driverName: displayDriverName(car.carIdx, snap.ownCarIdx, car.driverName),
+      driverName: car.driverName,
       lapsCompleted: withFallbacks(car).lapsCompleted,
       lastLapTime: car.lastLapTime,
       inPits: inPit(car)
@@ -433,8 +432,30 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
       if (info.position > 0) startClassPositionByCarIdx.set(carIdx, info.position)
     }
   }
+  // The order on track at the green flag can be wrong: iRacing counts the laps of the cars
+  // before and after the line differently. The official grid replaces it as soon as it is there.
+  const grid = state === 'racing' && raceSession ? officialGrid(snap.cars) : null
+  if (grid) {
+    startClassPositionByCarIdx.clear()
+    for (const [carIdx, position] of grid) startClassPositionByCarIdx.set(carIdx, position)
+  }
   if (state !== undefined) lastSessionState = state
   return ended
+}
+
+// iRacing posts the race results in grid order right after the start. They stay the grid
+// until the first car completes a lap. LMU has no official results, so null.
+export function officialGrid(cars: SimCar[]): Map<number, number> | null {
+  const entries = cars.flatMap((car) => (car.official && car.official.position > 0 ? [{ car, official: car.official }] : []))
+  if (entries.length === 0 || entries.some(({ official }) => official.lapsCompleted > 0)) return null
+  const grid = new Map<number, number>()
+  const countByClassId = new Map<number, number>()
+  for (const { car } of entries.sort((a, b) => a.official.position - b.official.position)) {
+    const position = (countByClassId.get(car.classId) ?? 0) + 1
+    countByClassId.set(car.classId, position)
+    grid.set(car.carIdx, position)
+  }
+  return grid
 }
 
 function isYellow(snap: SimSnapshot): boolean {
@@ -604,7 +625,7 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
   const names = new Map(
     snap.cars.map((car) => [
       car.carIdx,
-      displayDriverName(car.carIdx, snap.ownCarIdx, car.driverName || car.teamName || `Driver #${car.carIdx}`)
+      car.driverName || car.teamName || `Driver #${car.carIdx}`
     ])
   )
   const codes = assignDriverCodes([...names].map(([carIdx, name]) => ({ carIdx, name })))

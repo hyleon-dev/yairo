@@ -6,6 +6,7 @@ import {
   importDirectorTracking,
   isReplayJump,
   lapsToGo,
+  officialGrid,
   updateDirectorTracking
 } from './director'
 
@@ -77,6 +78,26 @@ describe('director tracking export/import', () => {
     importDirectorTracking(saved.data, saved.cars)
     updateDirectorTracking(snap('green', 61, [car(0, '7', false)]))
     expect(exportDirectorTracking()!.data.greenTimeSec).toBe(42)
+  })
+})
+
+describe('officialGrid', () => {
+  const entry = (carIdx: number, classId: number, position: number, lapsCompleted = 0): SimCar =>
+    ({ ...car(carIdx, String(carIdx), false), classId, official: { position, lapsCompleted } }) as unknown as SimCar
+
+  it('numbers the official order per class', () => {
+    const grid = officialGrid([entry(0, 2, 3), entry(1, 1, 1), entry(2, 2, 2), entry(3, 1, 4)])
+    expect([...(grid ?? [])].sort((a, b) => a[0] - b[0])).toEqual([
+      [0, 2],
+      [1, 1],
+      [2, 1],
+      [3, 2]
+    ])
+  })
+
+  it('is null without results or once a car has completed a lap', () => {
+    expect(officialGrid([car(0, '7', false)])).toBeNull()
+    expect(officialGrid([entry(0, 1, 1, 1), entry(1, 1, 2)])).toBeNull()
   })
 })
 
