@@ -21,7 +21,7 @@
   fill: none;
   stroke: rgba(var(--color-white-rgb), 0.35);
   /* Matches the stroke width the reference asset format itself is drawn at. */
-  stroke-width: 30;
+  stroke-width: calc(30 * var(--trackmap-stroke-scale, 1));
   stroke-linejoin: round;
   stroke-linecap: round;
 }

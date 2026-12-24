@@ -689,6 +689,7 @@ export class FakeIRacingSDK {
   getWeekendInfo(): WeekendInfo | null {
     return {
       TrackID: TRACK_ID,
+      TrackName: 'monza full',
       TrackDisplayName: 'Autodromo Nazionale Monza (Fake)',
       TrackLength: `${(TRACK_LENGTH_M / 1000).toFixed(2)} km`,
       TrackLatitude: '45.620 m',

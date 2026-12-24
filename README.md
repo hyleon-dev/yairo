@@ -308,6 +308,80 @@ Regenerate the LMU shared memory offsets after an LMU update changed its headers
 npm run build:lmu-offsets
 ```
 
+### iRacing track maps
+
+The iRacing track maps are part of the app. They come from the SVG files on
+iRacing's public CDN, no login is needed. The app itself never downloads maps,
+new tracks are shipped with an app update. The scripts are in
+[`scripts/trackmaps`](scripts/trackmaps).
+
+Update all track maps, e.g. after an iRacing season release:
+
+1. Update iRacing, so the script finds the folder names of new tracks.
+2. Run the pipeline:
+   ```bash
+   npm run build:iracing-trackmaps
+   ```
+3. Read `resources/trackmap-assets/report.md`. It lists new, changed and
+   missing tracks and the ones to check.
+4. Open `resources/trackmap-assets/preview.html` in a browser. The green dot
+   must be on the start/finish line, the white dots must follow in driving
+   direction.
+5. If a track is missing, load it in iRacing, save it with the command below
+   and run the pipeline again:
+   ```bash
+   npm run capture:iracing-track
+   ```
+
+What the pipeline does:
+
+1. **Find tracks:** collects track IDs and CDN folders from two community
+   indexes on GitHub, the local iRacing installation, a running iRacing and
+   the hand-maintained list. It also tries free track IDs on the CDN.
+2. **Download:** loads the SVG layers of each track (track, start/finish,
+   turns) into the local cache `resources/trackmap-assets/` (not in Git).
+3. **Build the lap line:** some tracks are not drawn as one simple lap. Tracks
+   with a bridge (e.g. Suzuka) and Figure 8 tracks get a new line in the middle
+   of the track.
+4. **Calibrate:** measures where the start/finish line is on the path, and the
+   driving direction from the arrow and the turn numbers. If the result is not
+   clear, the track gets the status `review` and is not shipped. The overlay
+   then shows a circle instead of the map.
+5. **Fit:** enlarges and centers layouts that use only a small part of the map.
+6. **Write:** updates
+   [`data.json`](src/renderer/overlay/src/trackmaps/data.json) (used by the
+   app) and [`tracks-manifest.json`](scripts/trackmaps/data/tracks-manifest.json)
+   (source and status of each track). Do not edit these two files by hand.
+
+Options, e.g. `npm run build:iracing-trackmaps -- --only=596,597 --dry-run`:
+
+| Option | Effect |
+|---|---|
+| `--dry-run` | Write only the report, the preview and the cache |
+| `--only=<ids>` | Process only these track IDs |
+| `--offline` | Use only the local cache |
+| `--refresh` | Check all cached files and failed searches again |
+| `--no-probe` | Do not search for unknown track IDs |
+| `--deep` | Search all free track IDs, not only the new ones |
+| `--no-sdk` | Do not read the current track from a running iRacing |
+| `--iracing-dir=<dir>` | iRacing installation, if it is not in the default folder |
+
+The iRacing folder can also be set with the environment variable `IRACING_DIR`
+or in `resources/trackmap-assets/local-config.json`
+(`{ "iracingDir": "D:\\iRacing" }`).
+
+Two files in [`scripts/trackmaps/data`](scripts/trackmaps/data) are maintained
+by hand:
+
+- `manual-tracks.json`: tracks that the script does not find (`tracks`),
+  tracks to leave out (`exclude`), and beginnings of new folder names for the
+  search (`hints`, e.g. `midohio-2026`).
+- `calibration-overrides.json`: values for tracks that can't be measured
+  (`direction`, `offset` or `sfPoint`, `customTrackPath`), or `confirmed` if
+  the measured values of a `review` track are right. `pathHash` ties an entry
+  to the current drawing. If iRacing changes the map, the entry no longer
+  applies and the track must be checked again.
+
 ### Build the installer
 
 ```bash

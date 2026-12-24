@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { TrackMapData, TrackMapDriver, TrackShape } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
-import { TRACK_MAP_SHAPES, TRACK_MAP_VIEW_BOX } from '../trackmaps/registry'
+import { fitTransform, TRACK_MAP_SHAPES, TRACK_MAP_VIEW_BOX, trackPoint } from '../trackmaps/registry'
 import './TrackMapOverlay.css'
 
 const m = messages.trackmap
@@ -89,15 +89,7 @@ function SvgTrackMap({ data }: { data: TrackMapData }) {
 
       const totalLength = pathEl.getTotalLength()
       setDots(
-        data.drivers.map((driver) => {
-          // The raw path's arc-length parameter does not start at the start/finish line.
-          // It may also run opposite to the direction of travel. Direction and offset are
-          // calibrated with the formula from xikxp1/iRaceHUD's TrackMapCanvas.svelte,
-          // which uses the same asset format.
-          const offsetLapDistPct = (1 + shape.offset + shape.direction * driver.lapDistPct) % 1
-          const point = pathEl.getPointAtLength(offsetLapDistPct * totalLength)
-          return { driver, x: point.x, y: point.y }
-        })
+        data.drivers.map((driver) => ({ driver, ...trackPoint(pathEl, totalLength, shape, driver.lapDistPct) }))
       )
       return
     }
@@ -149,13 +141,23 @@ function SvgTrackMap({ data }: { data: TrackMapData }) {
   return (
     <div className="trackmap">
       <svg viewBox={TRACK_MAP_VIEW_BOX} className="trackmap-svg">
-        <path ref={pathRef} d={shape.path} className="trackmap-outline" />
+        <path
+          ref={pathRef}
+          d={shape.path}
+          className="trackmap-outline"
+          transform={fitTransform(shape)}
+          style={{ '--trackmap-stroke-scale': 1 / (shape.fit?.scale ?? 1) } as CSSProperties}
+        />
         {
           // Raw SVG markup from iRacing's own start/finish marker asset.
           // It is already positioned in this same coordinate space.
         }
         {shape.startFinishMarkup && (
-          <g className="trackmap-start-finish" dangerouslySetInnerHTML={{ __html: shape.startFinishMarkup }} />
+          <g
+            className="trackmap-start-finish"
+            transform={shape.fit?.marker}
+            dangerouslySetInnerHTML={{ __html: shape.startFinishMarkup }}
+          />
         )}
         {dots.map(({ driver, x, y }) => (
           <circle

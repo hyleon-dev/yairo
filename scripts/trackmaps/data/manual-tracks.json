@@ -1,0 +1,18 @@
+{
+  "$comment": "Hand-maintained track sources. Key = WeekendInfo.TrackID. Give one of folder, url, dirpath or trackName.",
+  "tracks": {
+    "398": {
+      "exclude": true,
+      "note": "Hillclimb. Runs from A to B, the overlay only knows closed laps."
+    },
+    "399": {
+      "exclude": true,
+      "note": "Hillclimb. Runs from A to B, the overlay only knows closed laps."
+    }
+  },
+  "hints": [
+    "midohio-2026",
+    "milwaukee-2026"
+  ],
+  "ignoreDirpaths": []
+}

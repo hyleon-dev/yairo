@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { DirectorCar, DirectorFrame, DirectorPitWindow } from '../../../../shared/director'
 import type { TrackShape } from '../../../../shared/types'
-import { TRACK_MAP_SHAPES, TRACK_MAP_VIEW_BOX } from '../../../overlay/src/trackmaps/registry'
+import { fitTransform, TRACK_MAP_SHAPES, TRACK_MAP_VIEW_BOX, trackPoint } from '../../../overlay/src/trackmaps/registry'
 
 // Plain circle for tracks without bundled map, same as the trackmap overlay.
 const FALLBACK_VIEW_BOX = '0 0 1920 1080'
@@ -72,17 +72,11 @@ export function TrackMapGraphic({ frame, trackShape, highlighted, ghost }: Track
     if (shape && pathEl) {
       const totalLength = pathEl.getTotalLength()
       setDots(
-        cars.map((car) => {
-          // Same calibration as TrackMapOverlay.tsx.
-          const pct = (1 + shape.offset + shape.direction * car.lapDistPct) % 1
-          const point = pathEl.getPointAtLength(pct * totalLength)
-          return { car, x: point.x, y: point.y }
-        })
+        cars.map((car) => ({ car, ...trackPoint(pathEl, totalLength, shape, car.lapDistPct) }))
       )
       const ghostCar = ghost && frame.cars.find((car) => car.carIdx === ghost.carIdx)
       if (ghost && ghost.ghostLapDistPct !== null && ghostCar) {
-        const point = pathEl.getPointAtLength(((1 + shape.offset + shape.direction * ghost.ghostLapDistPct) % 1) * totalLength)
-        setGhostDot({ x: point.x, y: point.y, code: ghostCar.code })
+        setGhostDot({ ...trackPoint(pathEl, totalLength, shape, ghost.ghostLapDistPct), code: ghostCar.code })
       }
       return
     }
@@ -114,10 +108,10 @@ export function TrackMapGraphic({ frame, trackShape, highlighted, ghost }: Track
   } else if (shape) {
     viewBox = TRACK_MAP_VIEW_BOX
     outline = (
-      <>
+      <g transform={fitTransform(shape)} style={{ '--bc-map-stroke-scale': 1 / (shape.fit?.scale ?? 1) } as CSSProperties}>
         <path d={shape.path} className="bc-map-outline-back" />
         <path ref={pathRef} d={shape.path} className="bc-map-outline" />
-      </>
+      </g>
     )
   }
 

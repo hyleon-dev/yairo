@@ -145,6 +145,8 @@ export interface WeekendInfo {
   MinDrivers?: number
   MaxDrivers?: number
   TrackID: number
+  // Path in the track folder with spaces, e.g. "lemans full".
+  TrackName: string
   TrackDisplayName: string
   TrackConfigName?: string
   TrackCity?: string

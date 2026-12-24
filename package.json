@@ -19,7 +19,8 @@
     "dump:lmu": "node scripts/dump-lmu-data.js",
     "record:iracing": "tsx scripts/record-iracing-director.js",
     "record:lmu": "tsx scripts/record-lmu-director.js",
-    "build:iracing-trackmaps": "node scripts/build-trackmap-registry.js",
+    "build:iracing-trackmaps": "tsx scripts/trackmaps/run.ts",
+    "capture:iracing-track": "tsx scripts/trackmaps/capture.ts",
     "build:lmu-offsets": "scripts\\lmu-offsets\\gen-lmu-offsets.bat",
     "build:manufacturer-logos": "node scripts/build-manufacturer-logos.js",
     "test": "vitest run",
@@ -49,6 +50,8 @@
     "electron": "44.7.2",
     "electron-builder": "^26.15.3",
     "electron-vite": "^2.3.0",
+    "fast-xml-parser": "^5.12.2",
+    "svg-path-properties": "^2.2.1",
     "tsx": "^4.23.15",
     "typescript": "^5.5.4",
     "vitest": "^4.1.12"
