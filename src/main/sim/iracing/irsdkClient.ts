@@ -1,7 +1,7 @@
 import type { IrsdkLike } from './iracingSource'
 import { IRSDK_VERSION, IrsdkSharedMemory, type IrsdkHeader } from './irsdkSharedMemory'
 import { decodeSessionString, LazyTelemetry, parseSessionYaml, parseVarHeaders, VAR_HEADER_SIZE } from './irsdkParse'
-import { sleepSync } from '../../../shared/utils'
+import { sleepSync } from '../../sleepSync'
 import { sendReplayCommand, setCameraState, switchCameraToCar, switchCameraToTarget } from './irsdkBroadcast'
 import type { CameraTarget } from '../../../shared/types'
 import type { SimReplayCommand } from '../snapshot'

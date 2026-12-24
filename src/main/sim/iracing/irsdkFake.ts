@@ -9,7 +9,7 @@ import type {
   WeekendInfo
 } from './irsdkTypes'
 import { FLAG_BITS } from '../../../shared/types'
-import { sleepSync } from '../../../shared/utils'
+import { sleepSync } from '../../sleepSync'
 import type { SimReplayCommand } from '../snapshot'
 import { PACE_FLAG_END_OF_LINE, PACE_FLAG_FREE_PASS, PACE_FLAG_WAVED_AROUND } from '../core/pace'
 

@@ -1,10 +1,36 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 export interface DropdownOption {
   value: string
   label: string
   disabled?: boolean
+}
+
+// Closes a menu on a click outside, when the window loses focus and when it gets disabled.
+export function useMenuDismiss(
+  rootRef: RefObject<HTMLElement>,
+  open: boolean,
+  disabled: boolean | undefined,
+  setOpen: (open: boolean) => void
+): void {
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
+  useEffect(() => {
+    if (!open) return
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const close = () => setOpen(false)
+    window.addEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('blur', close)
+    }
+  }, [open])
 }
 
 interface Props {
@@ -47,23 +73,7 @@ export function Dropdown({ value, options, ariaLabel, onChange, onOpen, classNam
     if (option.value !== value) onChange(option.value)
   }
 
-  useEffect(() => {
-    if (disabled) setOpen(false)
-  }, [disabled])
-
-  useEffect(() => {
-    if (!open) return
-    const handlePointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const close = () => setOpen(false)
-    window.addEventListener('pointerdown', handlePointerDown)
-    window.addEventListener('blur', close)
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('blur', close)
-    }
-  }, [open])
+  useMenuDismiss(rootRef, open, disabled, setOpen)
 
   useLayoutEffect(() => {
     if (!open || highlighted < 0) return

@@ -19,7 +19,8 @@ import {
   type PresetImportError,
   type PresetScope
 } from '../shared/types'
-import { clamp, isRecord, sleepSync } from '../shared/utils'
+import { clamp, isRecord } from '../shared/utils'
+import { sleepSync } from './sleepSync'
 
 // Generic part of the preset system: files, ids, writing, import check.
 // What a preset contains is defined by a PresetKind (see overlayPresets.ts).

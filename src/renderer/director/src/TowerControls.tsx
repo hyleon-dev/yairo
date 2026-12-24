@@ -64,8 +64,7 @@ export function TowerControls({ settings, frame, classId, onClass, onChange }: T
         <Field label={m.towerLapsToGoFrom}>
           <NumberInput
             value={settings.towerLapsToGoFrom}
-            min={range('towerLapsToGoFrom')?.min}
-            max={range('towerLapsToGoFrom')?.max}
+            range={range('towerLapsToGoFrom')}
             onChange={(towerLapsToGoFrom) => onChange({ towerLapsToGoFrom })}
           />
         </Field>
@@ -85,8 +84,7 @@ export function TowerControls({ settings, frame, classId, onClass, onChange }: T
         <Field label={m.towerLapFlyoutSec}>
           <NumberInput
             value={settings.lapFlyoutSec}
-            min={range('lapFlyoutSec')?.min}
-            max={range('lapFlyoutSec')?.max}
+            range={range('lapFlyoutSec')}
             onChange={(lapFlyoutSec) => onChange({ lapFlyoutSec })}
           />
         </Field>
@@ -94,8 +92,7 @@ export function TowerControls({ settings, frame, classId, onClass, onChange }: T
       <Field label={m.towerMaxRows}>
         <NumberInput
           value={settings.maxRows}
-          min={range('maxRows')?.min}
-          max={range('maxRows')?.max}
+          range={range('maxRows')}
           onChange={(maxRows) => onChange({ maxRows })}
         />
       </Field>
@@ -121,8 +118,7 @@ export function TowerControls({ settings, frame, classId, onClass, onChange }: T
             <Field label={m.towerOtherClassCars}>
               <NumberInput
                 value={settings.otherClassCars}
-                min={range('otherClassCars')?.min}
-                max={range('otherClassCars')?.max}
+                range={range('otherClassCars')}
                 onChange={(otherClassCars) => onChange({ otherClassCars })}
               />
             </Field>
@@ -135,8 +131,7 @@ export function TowerControls({ settings, frame, classId, onClass, onChange }: T
           <Field label={m.towerRotationSec}>
             <NumberInput
               value={settings.classRotationSec}
-              min={range('classRotationSec')?.min}
-              max={range('classRotationSec')?.max}
+              range={range('classRotationSec')}
               onChange={(classRotationSec) => onChange({ classRotationSec })}
             />
           </Field>

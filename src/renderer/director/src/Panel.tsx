@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { InfoHint } from '../../control/src/Elements'
+import { messages } from '../../../shared/messages'
+
+const m = messages.director
 
 const OPEN_KEY = (id: string) => `director.panel.${id}.open`
 
@@ -50,5 +53,18 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       <span className="director-field-label">{label}</span>
       {children}
     </label>
+  )
+}
+
+export function TrendToggle({ visible, title, onChange }: { visible: boolean; title: string; onChange: (visible: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className={`director-air-btn director-trend-btn ${visible ? 'on-air' : ''}`}
+      title={title}
+      onClick={() => onChange(!visible)}
+    >
+      {visible ? m.trendShown : m.trendHidden}
+    </button>
   )
 }

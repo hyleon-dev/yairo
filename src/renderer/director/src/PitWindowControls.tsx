@@ -10,6 +10,7 @@ import { formatPitGap } from '../../../shared/directorFormat'
 import { messages } from '../../../shared/messages'
 import { Dropdown } from '../../control/src/Dropdown'
 import { SuffixNumberInput, ToggleSwitch } from '../../control/src/Elements'
+import { carOptionLabel } from './CarLabel'
 import { Field } from './Panel'
 
 const m = messages.director
@@ -42,7 +43,7 @@ export function PitWindowControls(props: PitWindowControlsProps) {
     { value: FAVORITE_VALUE, label: m.pitWindowFavorite(carByIdx(favoriteCarIdx)?.code ?? null) },
     ...(frame?.cars ?? [])
       .filter((car) => car.status !== 'out')
-      .map((car) => ({ value: String(car.carIdx), label: `P${car.classPosition || car.position || '–'} ${car.code} ${car.name}` }))
+      .map((car) => ({ value: String(car.carIdx), label: carOptionLabel(car) }))
   ]
 
   const editManual = (simName: string, text: string) => {
@@ -113,8 +114,7 @@ export function PitWindowControls(props: PitWindowControlsProps) {
         <SuffixNumberInput
           value={extraSec}
           suffix="s"
-          min={PIT_WINDOW_EXTRA_RANGE.min}
-          max={PIT_WINDOW_EXTRA_RANGE.max}
+          range={PIT_WINDOW_EXTRA_RANGE}
           onChange={props.onExtra}
         />
       </Field>

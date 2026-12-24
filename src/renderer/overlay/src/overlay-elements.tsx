@@ -1,4 +1,20 @@
 import type {DriverStanding, RelativeDriver, RelativeOverlaySettings, StandingsOverlaySettings} from "../../../shared/types";
+import { licBadgeStyle } from './sdkColors'
+
+// 83.456 -> "1:23.456".
+export function fmtLapTime(secs: number, empty = '–'): string {
+  if (secs <= 0) return empty
+  const minutes = Math.floor(secs / 60)
+  return `${minutes}:${(secs % 60).toFixed(3).padStart(6, '0')}`
+}
+
+export function SafetyRating({ driver }: { driver: DriverStanding | RelativeDriver }) {
+  return (
+    <span className="col-sr" style={driver.licColorHex ? licBadgeStyle(driver.licColorHex) : undefined}>
+      {driver.licString || '-'}
+    </span>
+  )
+}
 
 // Round indicator light with a label "punched out" as a dark negative.
 // Lights up in the given color when active. Outline stays visible when off.

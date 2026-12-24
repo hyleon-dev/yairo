@@ -1,15 +1,13 @@
 import type { TelemetryData } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
 import { computeLapDelta, isLapDeltaValid } from '../lapDelta'
+import { fmtLapTime } from '../overlay-elements'
 import './LapTimerOverlay.css'
 
 const m = messages.lapTimer
 
 function fmtTime(secs: number): string {
-  if (secs <= 0) return '--:--.---'
-  const m = Math.floor(secs / 60)
-  const s = secs % 60
-  return `${m}:${s.toFixed(3).padStart(6, '0')}`
+  return fmtLapTime(secs, '--:--.---')
 }
 
 function DeltaIndicator({ delta }: { delta: number }) {

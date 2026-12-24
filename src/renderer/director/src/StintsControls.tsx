@@ -99,16 +99,14 @@ export function StintsControls({ frame, stints, carIdx, favoriteCarIdx, settings
       <Field label={m.stintsMinDrive}>
         <NumberInput
           value={settings.minDriveMin}
-          min={DIRECTOR_SETTING_RANGES.minDriveMin?.min}
-          max={DIRECTOR_SETTING_RANGES.minDriveMin?.max}
+          range={DIRECTOR_SETTING_RANGES.minDriveMin}
           onChange={(minDriveMin) => onChange({ minDriveMin })}
         />
       </Field>
       <Field label={m.stintsMaxDrive}>
         <NumberInput
           value={settings.maxDriveMin}
-          min={DIRECTOR_SETTING_RANGES.maxDriveMin?.min}
-          max={DIRECTOR_SETTING_RANGES.maxDriveMin?.max}
+          range={DIRECTOR_SETTING_RANGES.maxDriveMin}
           onChange={(maxDriveMin) => onChange({ maxDriveMin })}
         />
       </Field>

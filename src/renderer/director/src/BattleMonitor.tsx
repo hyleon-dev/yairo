@@ -9,7 +9,7 @@ import { formatGap } from '../../../shared/directorFormat'
 import { messages } from '../../../shared/messages'
 import { NumberInput } from '../../control/src/Elements'
 import { CarLabel } from './CarLabel'
-import { Field } from './Panel'
+import { Field, TrendToggle } from './Panel'
 
 const m = messages.director
 
@@ -44,10 +44,10 @@ export function BattleMonitor({
   const trendInput = settings && (
     <div className="director-fields director-fields-two">
       <Field label={m.trendLaps}>
-        <NumberInput value={settings.battle.trendLaps} min={range?.min} max={range?.max} onChange={onTrendLaps} />
+        <NumberInput value={settings.battle.trendLaps} range={range} onChange={onTrendLaps} />
       </Field>
       <Field label={m.lapTimesCount}>
-        <NumberInput value={settings.lapTimes.lapCount} min={lapRange?.min} max={lapRange?.max} onChange={onLapCount} />
+        <NumberInput value={settings.lapTimes.lapCount} range={lapRange} onChange={onLapCount} />
       </Field>
     </div>
   )
@@ -79,14 +79,7 @@ export function BattleMonitor({
         </button>
       </div>
       <div className="director-monitor-details">
-        <button
-          type="button"
-          className={`director-air-btn director-trend-btn ${trendVisible ? 'on-air' : ''}`}
-          title={m.trendToggleHint}
-          onClick={() => onTrendVisible(!trendVisible)}
-        >
-          {trendVisible ? m.trendShown : m.trendHidden}
-        </button>
+        <TrendToggle visible={trendVisible} title={m.trendToggleHint} onChange={onTrendVisible} />
         {trend !== null && (
           <span className={trend < 0 ? 'director-closing' : 'director-pulling'}>
             {trend < 0 ? <ArrowDown /> : <ArrowUp />}

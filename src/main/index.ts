@@ -749,6 +749,13 @@ function sendDriverWindowToSim(id: OverlayId, settings: AnyOverlaySettings): voi
   }
 }
 
+// The director window shows the status too.
+function setConnectionStatus(patch: Partial<ConnectionStatus>): void {
+  connectionStatus = {...connectionStatus, ...patch}
+  broadcastToAll(IPC.CONNECTION_STATUS, connectionStatus)
+  sendToWindow(windowManager.directorWindow, IPC.CONNECTION_STATUS, connectionStatus)
+}
+
 function registerSimEvents(): void {
   sim.on('telemetry', (data) => {
     broadcastToOverlays(IPC.TELEMETRY_UPDATE, data)
@@ -792,20 +799,17 @@ function registerSimEvents(): void {
   })
   sim.on('connected', () => {
     driverStatsStore.expireIfStale()
-    connectionStatus = {...connectionStatus, connected: true}
-    broadcastToAll(IPC.CONNECTION_STATUS, connectionStatus)
+    setConnectionStatus({connected: true})
   })
   sim.on('disconnected', () => {
     publishDirectorFrame(null)
     trackShape = null
     broadcastToOverlays(IPC.TRACK_SHAPE_UPDATE, null)
     overlayServer.broadcast(IPC.DIRECTOR_TRACK_SHAPE, null)
-    connectionStatus = {...connectionStatus, connected: false}
-    broadcastToAll(IPC.CONNECTION_STATUS, connectionStatus)
+    setConnectionStatus({connected: false})
   })
   sim.on('needsSetup', (needsSetup) => {
-    connectionStatus = {...connectionStatus, needsSetup}
-    broadcastToAll(IPC.CONNECTION_STATUS, connectionStatus)
+    setConnectionStatus({needsSetup})
   })
   sim.on('lapCompleted', (events) => {
     for (const event of events) {

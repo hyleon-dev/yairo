@@ -11,6 +11,7 @@ const CY = GAUGE_HEIGHT / 2
 const RX = 26
 const RY = 46
 const CORNER_RADIUS = 12
+const TIRE_SHAPE = { x: CX - RX, y: CY - RY, width: RX * 2, height: RY * 2, rx: CORNER_RADIUS, ry: CORNER_RADIUS }
 
 type Corner = 'lf' | 'rf' | 'lr' | 'rr'
 
@@ -56,28 +57,12 @@ function TireGauge({
       <svg viewBox={`0 0 ${GAUGE_WIDTH} ${GAUGE_HEIGHT}`} className="tire-gauge">
         <defs>
           <clipPath id={clipId}>
-            <rect x={CX - RX} y={CY - RY} width={RX * 2} height={RY * 2} rx={CORNER_RADIUS} ry={CORNER_RADIUS} />
+            <rect {...TIRE_SHAPE} />
           </clipPath>
         </defs>
-        <rect
-          x={CX - RX}
-          y={CY - RY}
-          width={RX * 2}
-          height={RY * 2}
-          rx={CORNER_RADIUS}
-          ry={CORNER_RADIUS}
-          className="tire-gauge-bg"
-        />
+        <rect {...TIRE_SHAPE} className="tire-gauge-bg" />
         <rect x={CX - RX} y={fillY} width={RX * 2} height={fillHeight} fill={color} clipPath={`url(#${clipId})`} />
-        <rect
-          x={CX - RX}
-          y={CY - RY}
-          width={RX * 2}
-          height={RY * 2}
-          rx={CORNER_RADIUS}
-          ry={CORNER_RADIUS}
-          className="tire-gauge-outline"
-        />
+        <rect {...TIRE_SHAPE} className="tire-gauge-outline" />
         {showWearPct && (
           <text x={CX} y={CY + 5} textAnchor="middle" className="tire-wear-text">
             {Math.round(pct)}%

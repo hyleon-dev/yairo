@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, type RefObject } from 'react'
 import { Check, Info } from 'lucide-react'
 import type { Hint } from '../../../shared/messages'
+import type { NumberRange } from '../../../shared/types'
 import { SimulatorContext } from './simulatorContext'
 
 function useWheelStep(
@@ -82,10 +83,11 @@ export function InfoHint({text}: { text: string }) {
   )
 }
 
+// range: shorthand for min and max.
 export function NumberInput(
-    {value, min, max, step = 1, digits = 0, ariaLabel, onChange}:
+    {value, range, min = range?.min, max = range?.max, step = 1, digits = 0, ariaLabel, onChange}:
     // digits = minimum digit count, filled with leading zeros.
-    { value: number, min?: number, max?: number, step?: number, digits?: number, ariaLabel?: string, onChange: (value: number) => void }
+    { value: number, range?: NumberRange, min?: number, max?: number, step?: number, digits?: number, ariaLabel?: string, onChange: (value: number) => void }
 ) {
   const ref = useRef<HTMLInputElement>(null)
   useWheelStep(ref, value, step, min, max, onChange)
@@ -107,8 +109,8 @@ export function NumberInput(
 }
 
 export function SuffixNumberInput(
-    {value, suffix, min, max, step = 1, ariaLabel, onChange}:
-    { value: number, suffix: string, min?: number, max?: number, step?: number, ariaLabel?: string, onChange: (value: number) => void }
+    {value, suffix, range, min = range?.min, max = range?.max, step = 1, ariaLabel, onChange}:
+    { value: number, suffix: string, range?: NumberRange, min?: number, max?: number, step?: number, ariaLabel?: string, onChange: (value: number) => void }
 ) {
   const ref = useRef<HTMLInputElement>(null)
   useWheelStep(ref, value, step, min, max, onChange)

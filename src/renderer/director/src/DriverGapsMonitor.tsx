@@ -3,6 +3,7 @@ import type { DirectorBattle, DirectorFrame } from '../../../shared/director'
 import { formatGap } from '../../../shared/directorFormat'
 import { messages } from '../../../shared/messages'
 import { CarLabel } from './CarLabel'
+import { TrendToggle } from './Panel'
 
 const m = messages.director
 
@@ -58,14 +59,7 @@ export function DriverGapsMonitor({ focusCarIdx, frame, onClear, trendVisible, o
         </button>
       </div>
       <div className="director-monitor-details">
-        <button
-          type="button"
-          className={`director-air-btn director-trend-btn ${trendVisible ? 'on-air' : ''}`}
-          title={m.gapsTrendToggleHint}
-          onClick={() => onTrendVisible(!trendVisible)}
-        >
-          {trendVisible ? m.trendShown : m.trendHidden}
-        </button>
+        <TrendToggle visible={trendVisible} title={m.gapsTrendToggleHint} onChange={onTrendVisible} />
       </div>
     </div>
   )

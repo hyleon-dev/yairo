@@ -34,7 +34,7 @@ import {
   LmuTrackShapeLoader,
   toMapPoint
 } from './lmuRest'
-import { sleepSync } from '../../../shared/utils'
+import { sleepSync } from '../../sleepSync'
 
 // LMU sends telemetry at 100 Hz. Overlays don't need more than this.
 const FRAME_INTERVAL_MS = 1000 / 30

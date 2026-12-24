@@ -70,8 +70,7 @@ export function FavoriteControls(props: FavoriteControlsProps) {
         <SuffixNumberInput
           value={settings.cameraReturnSec}
           suffix="s"
-          min={DIRECTOR_SETTING_RANGES.cameraReturnSec?.min}
-          max={DIRECTOR_SETTING_RANGES.cameraReturnSec?.max}
+          range={DIRECTOR_SETTING_RANGES.cameraReturnSec}
           onChange={(cameraReturnSec) => onChange({ cameraReturnSec })}
         />
       </Field>

@@ -9,6 +9,7 @@ import { formatDelta, formatLapTime, formatRunningTime } from '../../../shared/d
 import { messages } from '../../../shared/messages'
 import { Dropdown } from '../../control/src/Dropdown'
 import { NumberInput } from '../../control/src/Elements'
+import { carOptionLabel } from './CarLabel'
 import { Field } from './Panel'
 
 const m = messages.director
@@ -30,7 +31,7 @@ export function LiveLapControls({ frame, settings, carIdx, onCar, onChange }: Li
     { value: CAMERA_VALUE, label: m.liveLapCamera(cameraCar?.code ?? null) },
     ...(frame?.cars ?? [])
       .filter((car) => car.status !== 'out')
-      .map((car) => ({ value: String(car.carIdx), label: `P${car.classPosition || car.position || '–'} ${car.code} ${car.name}` }))
+      .map((car) => ({ value: String(car.carIdx), label: carOptionLabel(car) }))
   ]
   const ideal = (frame?.classes ?? []).filter((entry) => entry.idealLapSec !== null)
 
@@ -80,8 +81,7 @@ export function LiveLapControls({ frame, settings, carIdx, onCar, onChange }: Li
       <Field label={m.liveLapHoldSec}>
         <NumberInput
           value={settings.liveLapHoldSec}
-          min={holdRange?.min}
-          max={holdRange?.max}
+          range={holdRange}
           onChange={(liveLapHoldSec) => onChange({ liveLapHoldSec })}
         />
       </Field>

@@ -45,8 +45,7 @@ export function ClockControls({ frame, settings, sunCorrection, onChange, onSunC
       <Field label={m.clockHoursFrom}>
         <NumberInput
           value={settings.clockHoursFrom}
-          min={DIRECTOR_SETTING_RANGES.clockHoursFrom?.min}
-          max={DIRECTOR_SETTING_RANGES.clockHoursFrom?.max}
+          range={DIRECTOR_SETTING_RANGES.clockHoursFrom}
           onChange={(clockHoursFrom) => onChange({ clockHoursFrom })}
         />
       </Field>
@@ -57,8 +56,7 @@ export function ClockControls({ frame, settings, sunCorrection, onChange, onSunC
             <NumberInput
               value={correction}
               step={0.5}
-              min={SUN_CORRECTION_RANGE.min}
-              max={SUN_CORRECTION_RANGE.max}
+              range={SUN_CORRECTION_RANGE}
               onChange={(hours) => onSunCorrection(trackId, hours)}
             />
           </Field>

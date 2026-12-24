@@ -7,10 +7,10 @@ import {
   type StandingsOverlaySettings
 } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
-import { classPositionStrip, licBadgeStyle } from '../sdkColors'
+import { classPositionStrip } from '../sdkColors'
 import { manufacturerLogoDataUri } from '../manufacturerLogos/registry'
 import './StandingsOverlay.css'
-import { iRating } from '../overlay-elements'
+import { fmtLapTime, iRating, SafetyRating } from '../overlay-elements'
 import {Clock, Earth, EllipsisVertical, Flag, Road, RotateCw, ThermometerSun} from "lucide-react";
 
 const m = messages.standings
@@ -50,20 +50,13 @@ function fmtTemp(temp: number, unit: string): string {
   return `${temp.toFixed(0)}°${unit}`
 }
 
-function fmtRacingTime(secs: number, fractionsSecs: number, padSecs: number, padMins: number, useHours = false): string {
-  if (secs <= 0) return '–'
-  const h = useHours ? Math.floor(secs / 3600) : 0
-  const m = (Math.floor((secs - (h * 3600)) / 60)).toFixed(0).padStart(padMins, '0')
-  const s = (secs % 60).toFixed(fractionsSecs).padStart(padSecs, '0')
-  return `${h != 0 ? `${h}:` : ''}${m}:${s}`
-}
-
-function fmtLapTime(secs: number): string {
-  return fmtRacingTime(secs, 3, 6, 1)
-}
-
+// "1:05:09", without hours "05:09".
 function fmtSessionTime(secs: number): string {
-  return fmtRacingTime(secs, 0, 2, 2, true)
+  if (secs <= 0) return '–'
+  const h = Math.floor(secs / 3600)
+  const m = Math.floor((secs - h * 3600) / 60).toString().padStart(2, '0')
+  const s = (secs % 60).toFixed(0).padStart(2, '0')
+  return `${h !== 0 ? `${h}:` : ''}${m}:${s}`
 }
 
 function fmtLapsRemaining(laps: number | null): string {
@@ -115,11 +108,7 @@ function DriverRow({
       {settings.showManufacturerLogo && <ManufacturerLogo logoKey={driver.manufacturerLogoKey} />}
       <span className="col-name">{driver.driverName}</span>
       {settings.showIRating && iRating({ driver, settings })}
-      {settings.showSafetyRating && (
-        <span className="col-sr" style={driver.licColorHex ? licBadgeStyle(driver.licColorHex) : undefined}>
-          {driver.licString || '-'}
-        </span>
-      )}
+      {settings.showSafetyRating && <SafetyRating driver={driver} />}
       <span className="col-driver-current-lap">{driver.lapsCompleted == -1 ? '-' : driver.lapsCompleted}</span>
       {settings.showStint && <span className="col-stint">{driver.stintLaps}</span>}
       <span className={`col-gap ${driver.position === 1 ? 'gap--leader' : ''}`}>

@@ -27,10 +27,3 @@ export function groupBy<T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
   }
   return groups
 }
-
-const sleepCell = new Int32Array(new SharedArrayBuffer(4))
-
-// Blocks the thread. For the sim worker and short retries only.
-export function sleepSync(ms: number): void {
-  if (ms > 0) Atomics.wait(sleepCell, 0, 0, ms)
-}

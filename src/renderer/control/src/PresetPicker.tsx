@@ -4,6 +4,7 @@ import type { PresetApi } from '../../../preload/index'
 import type { PresetImportResult, PresetNotice, PresetState, SimulatorId } from '../../../shared/types'
 import { messages } from '../../../shared/messages'
 import { DialogModal, TextInputModal } from './Modals'
+import { useMenuDismiss } from './Dropdown'
 
 const m = messages.presets
 const simulatorNames = messages.control.simulators
@@ -224,23 +225,7 @@ function PresetMenu({ state, activeName, actionGroups, disabled, onOpen, onActiv
     onOpen()
   }
 
-  useEffect(() => {
-    if (disabled) setOpen(false)
-  }, [disabled])
-
-  useEffect(() => {
-    if (!open) return
-    const handlePointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const handleBlur = () => setOpen(false)
-    window.addEventListener('pointerdown', handlePointerDown)
-    window.addEventListener('blur', handleBlur)
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('blur', handleBlur)
-    }
-  }, [open])
+  useMenuDismiss(rootRef, open, disabled, setOpen)
 
   const items = (): HTMLButtonElement[] =>
     Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[data-menu-item]:not(:disabled)') ?? [])

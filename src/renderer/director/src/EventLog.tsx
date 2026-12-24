@@ -109,16 +109,14 @@ export function EventLog(props: EventLogProps) {
           <Field label={m.eventsOvertakeTopN}>
             <NumberInput
               value={settings.overtakeTopN}
-              min={range('overtakeTopN')?.min}
-              max={range('overtakeTopN')?.max}
+              range={range('overtakeTopN')}
               onChange={(overtakeTopN) => onChange({ overtakeTopN })}
             />
           </Field>
           <Field label={m.eventsOvertakeCooldownSec}>
             <NumberInput
               value={settings.overtakeCooldownSec}
-              min={range('overtakeCooldownSec')?.min}
-              max={range('overtakeCooldownSec')?.max}
+              range={range('overtakeCooldownSec')}
               onChange={(overtakeCooldownSec) => onChange({ overtakeCooldownSec })}
             />
           </Field>
@@ -130,8 +128,7 @@ export function EventLog(props: EventLogProps) {
           <Field label={m.eventsLapsToGoAt}>
             <NumberInput
               value={settings.lapsToGoAt}
-              min={range('lapsToGoAt')?.min}
-              max={range('lapsToGoAt')?.max}
+              range={range('lapsToGoAt')}
               onChange={(lapsToGoAt) => onChange({ lapsToGoAt })}
             />
           </Field>
@@ -143,8 +140,7 @@ export function EventLog(props: EventLogProps) {
           <Field label={m.eventsBannerSec}>
             <NumberInput
               value={settings.bannerSec}
-              min={range('bannerSec')?.min}
-              max={range('bannerSec')?.max}
+              range={range('bannerSec')}
               onChange={(bannerSec) => onChange({ bannerSec })}
             />
           </Field>
@@ -158,16 +154,14 @@ export function EventLog(props: EventLogProps) {
             <Field label={m.replayPreRollSec}>
               <NumberInput
                 value={replaySettings.preRollSec}
-                min={range('preRollSec')?.min}
-                max={range('preRollSec')?.max}
+                range={range('preRollSec')}
                 onChange={(preRollSec) => onReplayChange({ preRollSec })}
               />
             </Field>
             <Field label={m.replayDurationSec}>
               <NumberInput
                 value={replaySettings.replayDurationSec}
-                min={range('replayDurationSec')?.min}
-                max={range('replayDurationSec')?.max}
+                range={range('replayDurationSec')}
                 onChange={(replayDurationSec) => onReplayChange({ replayDurationSec })}
               />
             </Field>

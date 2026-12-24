@@ -163,8 +163,7 @@ export function BattleFinder({
         <Field label={m.finderMaxGap}>
           <NumberInput
             value={settings.maxGapSec}
-            min={range?.min}
-            max={range?.max}
+            range={range}
             step={0.1}
             onChange={(value) => onChange({ maxGapSec: Math.round(value * 10) / 10 })}
           />

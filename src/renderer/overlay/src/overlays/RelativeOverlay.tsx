@@ -1,8 +1,8 @@
 import { SIM_FEATURES, type RelativeData, type RelativeDriver, type RelativeOverlaySettings } from '../../../../shared/types'
 import { messages } from '../../../../shared/messages'
-import { classPositionStrip, licBadgeStyle } from '../sdkColors'
+import { classPositionStrip } from '../sdkColors'
 import './RelativeOverlay.css'
-import { iRating } from '../overlay-elements'
+import { fmtLapTime, iRating, SafetyRating } from '../overlay-elements'
 
 const m = messages.relative
 
@@ -32,13 +32,6 @@ function fmtLap(lap: number): string {
   return `L${lap}`
 }
 
-function fmtLapTime(secs: number): string {
-  if (secs <= 0) return '–'
-  const m = Math.floor(secs / 60)
-  const s = (secs % 60).toFixed(3).padStart(6, '0')
-  return `${m}:${s}`
-}
-
 function DriverRow({
   driver,
   settings,
@@ -66,11 +59,7 @@ function DriverRow({
       <span className="col-num">#{driver.carNumber}</span>
       <span className="col-name">{driver.driverName}</span>
       {settings.showIRating && iRating({ driver, settings })}
-      {settings.showSafetyRating && (
-        <span className="col-sr" style={driver.licColorHex ? licBadgeStyle(driver.licColorHex) : undefined}>
-          {driver.licString || '-'}
-        </span>
-      )}
+      {settings.showSafetyRating && <SafetyRating driver={driver} />}
       <span className="col-driver-current-lap">{fmtLap(driver.lap)}</span>
       {settings.showStint && <span className="col-stint">{driver.stintLaps}</span>}
       <span className="col-gap">{fmtGap(driver.gapToPlayerSec, driver.isPlayer)}</span>

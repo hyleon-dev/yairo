@@ -9,6 +9,7 @@ import { energyLapsLeft, energyText, formatClock, formatGap, formatLapTime } fro
 import { messages } from '../../../../shared/messages'
 import { manufacturerLogoDataUri } from '../../../overlay/src/manufacturerLogos/registry'
 import { stagger } from '../anim'
+import { CamCarNames } from './CameraCarGraphic'
 
 const m = messages.broadcast
 const MAX_DRIVERS = 6
@@ -95,13 +96,7 @@ export function TeamCarGraphic({ car, behind, teamCar, gaps, pitWindow, isRace }
           <span className="bc-battle-color" style={{ background: car.classColorHex }} />
           <span className="bc-battle-pos">{car.classPosition || '–'}</span>
           {logo && <img className="bc-battle-logo" src={logo} alt="" />}
-          <span className="bc-cam-names">
-            <span className="bc-cam-code">
-              {car.code}
-              <small>#{car.carNumber}</small>
-            </span>
-            <span className="bc-cam-name">{car.name}</span>
-          </span>
+          <CamCarNames car={car} />
           {badge && <span className={`bc-tower-badge bc-tower-badge-${car.status}`}>{badge}</span>}
         </div>
         {stats(car, behind, gaps, isRace).map((stat, index) => (

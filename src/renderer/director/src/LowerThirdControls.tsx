@@ -28,7 +28,7 @@ export function LowerThirdControls({ settings, frame, carIdx, onClear, onChange 
       />
       {settings.followCamera ? (
         <Field label={m.lowerThirdShowSec}>
-          <NumberInput value={settings.showSec} min={range?.min} max={range?.max} onChange={(showSec) => onChange({ showSec })} />
+          <NumberInput value={settings.showSec} range={range} onChange={(showSec) => onChange({ showSec })} />
         </Field>
       ) : car ? (
         <div className="director-monitor-row">
@@ -49,8 +49,7 @@ export function LowerThirdControls({ settings, frame, carIdx, onClear, onChange 
         <Field label={m.lowerThirdDriverChangeSec}>
           <NumberInput
             value={settings.driverChangeSec}
-            min={changeRange?.min}
-            max={changeRange?.max}
+            range={changeRange}
             onChange={(driverChangeSec) => onChange({ driverChangeSec })}
           />
         </Field>

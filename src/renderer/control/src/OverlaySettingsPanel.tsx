@@ -105,8 +105,7 @@ export function OverlaySettingsPanel({ overlayId, settings, onChange }: Props) {
               <SuffixNumberInput
                 value={(settings as DeltaBarOverlaySettings).barWidthPx}
                 suffix={m.barWidthUnit}
-                min={RANGES.barWidthPx.min}
-                max={RANGES.barWidthPx.max}
+                range={RANGES.barWidthPx}
                 step={10}
                 onChange={(value) => onChange({ barWidthPx: value })}
               />
@@ -121,8 +120,7 @@ export function OverlaySettingsPanel({ overlayId, settings, onChange }: Props) {
             {overlayId === 'standings' && (
               <Field label={m.topCount}>
                 <NumberInput
-                  min={RANGES.topCount.min}
-                  max={RANGES.topCount.max}
+                  range={RANGES.topCount}
                   value={(settings as StandingsOverlaySettings).topCount}
                   onChange={(value) => onChange({ topCount: value })}
                 />
@@ -130,16 +128,14 @@ export function OverlaySettingsPanel({ overlayId, settings, onChange }: Props) {
             )}
             <Field label={m.driversAhead}>
               <NumberInput
-                min={RANGES.driversAhead.min}
-                max={RANGES.driversAhead.max}
+                range={RANGES.driversAhead}
                 value={(settings as RelativeOverlaySettings).driversAhead}
                 onChange={(value) => onChange({ driversAhead: value })}
               />
             </Field>
             <Field label={m.driversBehind}>
               <NumberInput
-                min={RANGES.driversBehind.min}
-                max={RANGES.driversBehind.max}
+                range={RANGES.driversBehind}
                 value={(settings as RelativeOverlaySettings).driversBehind}
                 onChange={(value) => onChange({ driversBehind: value })}
               />

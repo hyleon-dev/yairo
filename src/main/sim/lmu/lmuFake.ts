@@ -2,7 +2,7 @@ import type { TrackShape } from '../../../shared/types'
 import type { SimSnapshot, SimSource } from '../snapshot'
 import type { LmuFrame, LmuTelemetry, LmuVehicleScoring } from './lmuParse'
 import { buildTrackShape } from './lmuRest'
-import { sleepSync } from '../../../shared/utils'
+import { sleepSync } from '../../sleepSync'
 import { buildSnapshot, GreenFlagTimer, type LmuRestData, type NationalityLookup, type StandingsLookup } from './lmuSource'
 
 // Simulated LMU race for local dev without LMU running ("npm run dev:mock").

@@ -8,6 +8,18 @@ import { CellText, gainedValue } from './TowerGraphic'
 
 const m = messages.broadcast
 
+export function CamCarNames({ car }: { car: DirectorCar }) {
+  return (
+    <span className="bc-cam-names">
+      <span className="bc-cam-code">
+        {car.code}
+        <small>#{car.carNumber}</small>
+      </span>
+      <span className="bc-cam-name">{car.name}</span>
+    </span>
+  )
+}
+
 interface Stat {
   label: string
   value: string
@@ -64,13 +76,7 @@ export function CameraCarGraphic({ car, behind, isRace, images }: CameraCarGraph
           {gained.className && <span className={`bc-cam-gained ${gained.className}`}><CellText value={gained} /></span>}
           {logo && <img className="bc-battle-logo" src={logo} alt="" />}
           <HelmetImage car={car} show={images.helmet} className="bc-cam-helmet" />
-          <span className="bc-cam-names">
-            <span className="bc-cam-code">
-              {car.code}
-              <small>#{car.carNumber}</small>
-            </span>
-            <span className="bc-cam-name">{car.name}</span>
-          </span>
+          <CamCarNames car={car} />
           <CarImage car={car} show={images.car} className="bc-cam-car-img" />
           {badge && <span className={`bc-tower-badge bc-tower-badge-${car.status}`}>{badge}</span>}
         </div>

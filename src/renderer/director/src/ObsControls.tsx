@@ -197,8 +197,7 @@ export function ObsControls({ status, settings, onChange }: ObsControlsProps) {
       <Field label={m.obsResultDelay}>
         <NumberInput
           value={settings.obsResultDelaySec}
-          min={DIRECTOR_SETTING_RANGES.obsResultDelaySec?.min}
-          max={DIRECTOR_SETTING_RANGES.obsResultDelaySec?.max}
+          range={DIRECTOR_SETTING_RANGES.obsResultDelaySec}
           onChange={(obsResultDelaySec) => onChange({ obsResultDelaySec })}
         />
       </Field>
