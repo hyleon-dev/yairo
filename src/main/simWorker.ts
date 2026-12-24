@@ -70,7 +70,6 @@ parentPort?.on('message', (command: SimWorkerCommand) => {
       directorEnabled = command.enabled
       lastAppearance = ''
       trackedSinceEnable = false
-      lastTrackingSaveAt = Date.now()
       log(`director ${directorEnabled ? 'enabled' : 'disabled'}`)
       break
     case 'restore-director-tracking':
@@ -215,9 +214,12 @@ function publishFrame(): void {
 
   if (directorEnabled) {
     isReplay = snap.isReplay === true || snap.isReplayFile === true
-    postTrackingState(updateDirectorTracking(snap))
-    trackedSinceEnable = true
     const now = Date.now()
+    const endedSession = updateDirectorTracking(snap)
+    postTrackingState(endedSession)
+    // Saving at once would overwrite the file of this session before the main process can restore it.
+    if (endedSession || !trackedSinceEnable) lastTrackingSaveAt = now
+    trackedSinceEnable = true
     if (now - lastTrackingSaveAt >= DIRECTOR_SAVE_INTERVAL_MS) {
       lastTrackingSaveAt = now
       postTrackingState(exportDirectorTracking())

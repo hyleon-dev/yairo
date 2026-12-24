@@ -58,6 +58,7 @@ function frame(cars: DirectorCar[], session: Partial<DirectorSession> = {}): Dir
     session: {
       sessionNum: 1,
       sessionKey: '1',
+      eventKey: '1',
       timeSec: 100,
       type: 'Race',
       isRace: true,
@@ -345,6 +346,15 @@ describe('final lap', () => {
     const detector = new EventDetector()
     white(detector, { timeRemainSec: 1, timeSec: 100 })
     expect(white(detector, { timeRemainSec: 0, timeSec: 101 })).toHaveLength(1)
+  })
+
+  it('ignores the time left from before the start', () => {
+    const detector = new EventDetector()
+    white(detector, { state: 'parade', timeRemainSec: -1, timeSec: 149 })
+    // iRacing sets the time left one tick after the state.
+    expect(white(detector, { timeRemainSec: -1, timeSec: 150 })).toEqual([])
+    expect(white(detector, { timeRemainSec: 900, timeSec: 151 })).toEqual([])
+    expect(white(detector, { timeRemainSec: 0, timeSec: 1051 })).toHaveLength(1)
   })
 
   it('reports it once with a white flag from the sim', () => {

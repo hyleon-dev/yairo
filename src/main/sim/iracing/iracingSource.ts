@@ -191,7 +191,8 @@ function buildSession(
 
   return {
     sessionNum,
-    sessionKey: sessionKey(weekendInfo, sessionNum),
+    sessionKey: `${eventKey(weekendInfo)}|${sessionNum}`,
+    eventKey: eventKey(weekendInfo),
     sessionType: currentSession(raw, sessionInfo)?.SessionType ?? '',
     trackId: weekendInfo?.TrackID ?? -1,
     trackName: weekendInfo?.TrackDisplayName ?? '',
@@ -237,10 +238,10 @@ function simUiHidden(raw: TelemetryVarList): boolean | undefined {
   return state === undefined ? undefined : (state & CAMERA_STATE_UI_HIDDEN) !== 0
 }
 
-function sessionKey(weekendInfo: WeekendInfo | null, sessionNum: number): string {
+function eventKey(weekendInfo: WeekendInfo | null): string {
   const subSessionId = weekendInfo?.SubSessionID ?? 0
-  if (subSessionId > 0) return `${subSessionId}|${sessionNum}`
-  return `offline|${weekendInfo?.TrackID ?? -1}|${weekendInfo?.TrackConfigName ?? ''}|${sessionNum}`
+  if (subSessionId > 0) return String(subSessionId)
+  return `offline|${weekendInfo?.TrackID ?? -1}|${weekendInfo?.TrackConfigName ?? ''}`
 }
 
 // irsdk_EngineWarnings bit for "pit speed limiter engaged"

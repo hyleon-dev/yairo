@@ -8,6 +8,8 @@ export interface SimSession {
   sessionNum: number
   // Names the session for saved director data. In LMU a new event with the same settings gets the same key.
   sessionKey: string
+  // Same for practice, qualifying and race of one event.
+  eventKey: string
   sessionType: string // e.g. "Race", "Practice", "Qualify"
   trackId: number // -1 if unknown
   trackName: string

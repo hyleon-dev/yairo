@@ -356,6 +356,7 @@ function buildSession(
     sessionNum: scoring.session,
     // LMU has no session ID. A new event with the same settings gets the same key (live check 29.11.2026).
     sessionKey: `${scoring.trackName}|${scoring.session}|${scoring.serverName}`,
+    eventKey: `${scoring.trackName}|${scoring.serverName}`,
     sessionType: sessionType(scoring.session),
     trackId: -1,
     trackName: scoring.trackName,

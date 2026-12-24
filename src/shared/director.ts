@@ -712,8 +712,9 @@ export interface DirectorClass {
 export interface DirectorSession {
   // Changes when a new session starts.
   sessionNum: number
-  // See SimSession.sessionKey.
+  // See SimSession.
   sessionKey: string
+  eventKey: string
   timeSec: number
   type: string
   isRace: boolean

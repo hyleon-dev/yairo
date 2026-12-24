@@ -13,6 +13,7 @@ import {
   type HistoryCarsRequest,
   type TeamCarRequest
 } from '../../shared/director'
+import { EventWatch } from '../../shared/sessionWatch'
 import { clamp } from '../../shared/utils'
 import { CameraReturn } from './cameraReturn'
 import { canJoin, EventDetector, joinEvent, lapsToGoWanted, OvertakeCooldown, type DetectedEvent } from './directorEvents'
@@ -91,6 +92,7 @@ function intOrNull(value: number | null): number | null {
 export class DirectorService {
   private state: DirectorState = inactiveDirectorState()
   private detector = new EventDetector()
+  private eventWatch = new EventWatch()
   private overtakeCooldown = new OvertakeCooldown()
   private log: DirectorEvent[] = []
   private nextEventId = 1
@@ -136,6 +138,7 @@ export class DirectorService {
     this.syncTeamCar()
     this.syncBattles()
     this.updateCameraReturn(frame)
+    this.clearLogOnNewEvent(frame)
     const detected = this.detector.update(frame)
     if (detected.length === 0) return
     const settings = this.host.loadEventSettings()
@@ -169,6 +172,19 @@ export class DirectorService {
     if (events.length === 0 && !changed) return
     this.log = [...events.reverse(), ...this.log].slice(0, MAX_LOG_ENTRIES)
     this.host.publishEvents(this.log)
+  }
+
+  private clearLogOnNewEvent(frame: DirectorFrame): void {
+    // The sim can send empty frames right after connecting.
+    if (frame.isReplay || frame.cars.length === 0) return
+    if (this.eventWatch.changed(frame.session)) this.clearLog()
+  }
+
+  private clearLog(): void {
+    this.clearBanners()
+    this.log = []
+    this.host.publishEvents(this.log)
+    this.update({ highlightIds: [] })
   }
 
   private updateCameraReturn(frame: DirectorFrame): void {
@@ -358,6 +374,8 @@ export class DirectorService {
     const battle = a !== null && b !== null ? { aCarIdx: a, bCarIdx: b } : null
     const focusCarIdx = valid(main.focusCar)
     const towerClassId = frame.classes.some((c) => c.classId === main.towerClassId) ? main.towerClassId : null
+    // Before the restore, or the next frame would clear the restored log.
+    this.clearLogOnNewEvent(frame)
     this.log = main.log.slice(0, MAX_LOG_ENTRIES)
     this.nextEventId = Math.max(this.nextEventId, main.nextEventId)
     this.host.publishEvents(this.log)
@@ -379,11 +397,8 @@ export class DirectorService {
   // "Discard" in the director window: drops the restored data and starts fresh.
   discardRestored(): DirectorState {
     if (!this.state.active || this.state.restoredAt === null) return this.state
-    this.clearBanners()
-    this.log = []
-    this.host.publishEvents(this.log)
+    this.clearLog()
     return this.update({
-      highlightIds: [],
       battle: null,
       focusCarIdx: null,
       lowerThirdCarIdx: null,
@@ -592,6 +607,7 @@ export class DirectorService {
     this.cameraReturn.reset()
     this.clearBanners()
     this.detector.reset()
+    this.eventWatch.reset()
     this.overtakeCooldown.reset()
     this.log = []
     this.host.publishEvents(this.log)

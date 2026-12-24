@@ -37,10 +37,11 @@ function classBest(cars: DirectorCar[], classId: number): DirectorCar | null {
 
 // Local yellows come and go all the time, they are no event.
 // iRacing sets no white flag, so the final lap also comes from laps or time left.
-function isFinalLap(session: DirectorSession): boolean {
-  if (!session.isRace || session.state !== 'racing') return false
-  if (session.lapsToGo !== null) return session.lapsToGo === 1
-  return session.timeRemainSec !== null && session.timeRemainSec <= 0
+function finalLapStarts(prev: DirectorSession, now: DirectorSession): boolean {
+  if (!now.isRace || now.state !== 'racing') return false
+  if (now.lapsToGo !== null) return now.lapsToGo === 1 && prev.lapsToGo !== 1
+  // At the start, iRacing still reports 0 or -1 for a moment. Only a clock that ran down counts.
+  return prev.state === 'racing' && (prev.timeRemainSec ?? 0) > 0 && now.timeRemainSec !== null && now.timeRemainSec <= 0
 }
 
 function isOneToGo(flags: number): boolean {
@@ -304,7 +305,7 @@ export class EventDetector {
       if (show) events.push({ ...base, type: 'flag', flag: flagNow })
       if (show && flagNow === 'white') this.finalLapShown = true
     }
-    if (!this.finalLapShown && isFinalLap(frame.session) && !isFinalLap(prev.session)) {
+    if (!this.finalLapShown && finalLapStarts(prev.session, frame.session)) {
       this.finalLapShown = true
       events.push({ ...base, type: 'flag', flag: 'white' })
     }

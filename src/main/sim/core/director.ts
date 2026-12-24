@@ -765,6 +765,7 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
     session: {
       sessionNum: session.sessionNum,
       sessionKey: session.sessionKey,
+      eventKey: session.eventKey,
       timeSec: session.sessionTimeSec,
       type: session.sessionType,
       isRace,
