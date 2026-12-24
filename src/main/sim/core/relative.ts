@@ -1,6 +1,5 @@
 import type { RelativeData, RelativeDriver } from '../../../shared/types'
 import type { SimSnapshot } from '../snapshot'
-import { displayDriverName } from './driverNames'
 import { computeClassPositions, isRaceSession } from './standings'
 import { avgLapTimeSec, stintLaps } from './tracking'
 
@@ -44,7 +43,7 @@ export function buildRelative(snap: SimSnapshot, window: RelativeWindow): Relati
         carIdx: car.carIdx,
         position: classPosition?.position ?? 0,
         carNumber: car.carNumber,
-        driverName: displayDriverName(car.carIdx, snap.ownCarIdx, car.driverName),
+        driverName: car.driverName,
         lap: car.lapsCompleted,
         stintLaps: stintLaps(car.carIdx, car.lapsCompleted),
         lapDistPct: car.lapDistPct,

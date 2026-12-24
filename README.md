@@ -286,6 +286,11 @@ Run the app with the screenshot function and random driver names:
 npm run dev:document
 ```
 
+Run the app with mock data, the screenshot function and the TV director (for the images in this README):
+```bash
+npm run dev:mock-document
+```
+
 ### Utilities
 
 Dump current iRacing SDK data into JSON:

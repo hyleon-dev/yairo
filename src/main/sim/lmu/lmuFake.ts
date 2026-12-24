@@ -66,6 +66,8 @@ const ENTRIES: [string, string, string, string, string, string, number, number, 
 const PLAYER_ID = 0
 // Watch instead of drive, e.g. to test the TV director camera. The own car then runs as AI, like in LMU.
 const SPECTATING = process.env.IRSDK_MOCK_SPECTATE === '1'
+// README images ("npm run dev:mock-document"): green race, no test flags.
+const DOCUMENT = process.env.IRSDK_MOCK_DOCUMENT === '1'
 const GARAGE_CAR_ID = ENTRIES.length - 1
 
 interface FlagState {
@@ -229,6 +231,7 @@ export class FakeLmuSource implements SimSource {
   }
 
   private flagState(): FlagState {
+    if (DOCUMENT) return FLAG_CYCLE[0]
     return FLAG_CYCLE[Math.floor(this.currentET / FLAG_STEP_SEC) % FLAG_CYCLE.length]
   }
 

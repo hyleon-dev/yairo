@@ -37,6 +37,8 @@ The graphics are meant for spectating, e.g. as a race broadcaster in iRacing or 
 
 ## The director window
 
+<img src="media/director-window.png" width="900" alt="Director window"/>
+
 - **Top bar**: connection status, the active [director preset](#director-presets), a camera button for the [favorite car](#favorite-car), replay buttons and **Hide overlays / Show overlays**. This hides all visible overlay windows (standings, relative, ...) and later shows exactly these again, so they don't get in the way of the broadcast. The state is saved in the preset. Closing the director always shows the overlays again.
 - **On air** (left): one switch per graphic. A red dot and frame mean the graphic is on air. Red is used only for this, for the camera car in the driver list and for the OBS live badge.
 - **Tabs** (middle, next to the on air switches):
@@ -58,6 +60,17 @@ The ⓘ button of each panel explains it in short. Below 1280 px window width th
 All graphics have a transparent background. They are built for the reference size shown here and scale themselves to any OBS source size with the same aspect ratio.
 
 The order is the same as in the director window: graphics you switch often come first (driver related), then graphics that are usually on all the time, and at the end the ones you show once per session (intro, grid / result).
+
+<table>
+  <tr><th><img src="media/battle.png" width="410" alt="Battle"/><br/>Battle</th><th><img src="media/lower-third.png" width="354" alt="Driver Lower Third"/><br/>Driver Lower Third</th></tr>
+  <tr><th><img src="media/head-to-head.png" width="386" alt="Head to Head"/><br/>Head to Head</th><th><img src="media/lap-times.png" width="381" alt="Lap Times"/><br/>Lap Times</th></tr>
+  <tr><th><img src="media/camera-car.png" width="450" alt="Camera Car"/><br/>Camera Car</th><th><img src="media/live-lap.png" width="371" alt="Live Lap"/><br/>Live Lap</th></tr>
+  <tr><th><img src="media/class-leaders.png" width="239" alt="Class Leaders"/><br/>Class Leaders</th><th><img src="media/race-control.png" width="251" alt="Race Control"/><br/>Race Control</th></tr>
+  <tr><th><img src="media/onboard.png" width="262" alt="Onboard"/><br/>Onboard</th><th><img src="media/pit-window.png" width="135" alt="Pit Window"/><br/>Pit Window</th></tr>
+  <tr><th><img src="media/rivals.png" width="318" alt="Rivals"/><br/>Rivals</th><th><img src="media/session-intro.png" width="470" alt="Session Intro"/><br/>Session Intro</th></tr>
+  <tr><th colspan="2"><img src="media/position-chart.png" width="672" alt="Position Chart"/><br/>Position Chart</th></tr>
+  <tr><th colspan="2"><img src="media/stint-pace.png" width="504" alt="Stint Pace"/><br/>Stint Pace</th></tr>
+</table>
 
 | Graphic | URL path | Reference size | Shows |
 |---|---|---|---|
@@ -101,6 +114,10 @@ The sims update positions only at the start/finish line. During a race, the dire
 ## Scenes
 
 Scenes are full 16:9 pages with all graphics at fixed places, for a single OBS source instead of one per graphic. On air is still switched per graphic. Graphics that are off take no space. The position setting of single graphics does not apply in scenes.
+
+<table>
+  <tr><th><img src="media/scene-race.png" width="800" alt="Race Broadcast scene"/><br/>Race Broadcast</th></tr>
+</table>
 
 | Scene | URL path | Layout |
 |---|---|---|

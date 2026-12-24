@@ -20,18 +20,25 @@ import { PACE_FLAG_END_OF_LINE, PACE_FLAG_FREE_PASS, PACE_FLAG_WAVED_AROUND } fr
 // hence the "as unknown as" casts below.
 // Kept simple on purpose: no session changes, own car driven unless IRSDK_MOCK_SPECTATE=1.
 // IRSDK_MOCK_TEAM=1 ("npm run dev:mock-team") simulates a team race with driver changes.
+// IRSDK_MOCK_DOCUMENT=1 ("npm run dev:mock-document") uses real lap times, a green race and no test flags, for README images.
 // For the TV director: two classes, a few cars with pit stops, a short parade
 // before the green flag and a camera that moves through the field.
 
 const TRACK_ID = 239 // Autodromo Nazionale Monza (GP layout), see trackmaps/data.json
 const TRACK_LENGTH_M = 5793
 const TEAM_RACE = process.env.IRSDK_MOCK_TEAM === '1'
+const DOCUMENT = process.env.IRSDK_MOCK_DOCUMENT === '1'
+// Document mode: the session runs this much faster than real time, so lap history fills up in minutes.
+// All values stay in session seconds, so lap times, speeds and fuel use look real.
+const TIME_SCALE = DOCUMENT ? 6 : 1
 // Team mode: a 6 h race into the night, for the race clock.
-const SESSION_DURATION_SEC = TEAM_RACE ? 6 * 3600 : 30 * 60
+const SESSION_DURATION_SEC = TEAM_RACE ? 6 * 3600 : DOCUMENT ? 60 * 60 : 30 * 60
 const START_TIME_OF_DAY_SEC = TEAM_RACE ? 21 * 3600 + 5 * 60 : 15 * 3600
 const PLAYER_CAR_IDX = 0
 
 const AVG_SPEED_MPS = 45 // ~162 km/h avg, plausible for a GT3
+// Document mode: top speed of the player car, about 270 km/h at Monza.
+const DOCUMENT_TOP_SPEED_MPS = 75
 
 const RPM_IDLE = 1000
 const RPM_SL_FIRST = 5000
@@ -164,9 +171,9 @@ const TIRE_WEAR_SEC_PER_LAP = 0.06
 
 const SECOND_CLASS_FROM_CAR_IDX = 10
 const PARADE_SEC = 8
-const RACE_LAPS = 40
+const RACE_LAPS = DOCUMENT ? 30 : 40
 const CAMERA_SWITCH_SEC = 10
-const PIT_STOP_SEC = 5
+const PIT_STOP_SEC = DOCUMENT ? 28 : 5
 const PIT_ROAD_PCT = 0.06
 // Cars with this carIdx % 5 pit at the end of every 4th lap.
 const PITTING_CAR_MOD = 2
@@ -224,9 +231,11 @@ function createDrivers(): FakeDriverState[] {
   return DRIVER_NAMES.map((name, carIdx) => {
     const iRating = 1500 + Math.round(Math.random() * 2500)
     const licInfo = licInfoFor(iRating)
-    // pace difference based on grid position
-    // short lap time for faster data changes
-    const basePaceSec = 22 + carIdx * 0.35 + (carIdx >= SECOND_CLASS_FROM_CAR_IDX ? 3 : 0)
+    // Pace difference based on grid position. Short lap time for faster data changes,
+    // real Monza GT3 lap time in document mode.
+    const basePaceSec = DOCUMENT
+      ? 107.4 + carIdx * 0.35 + (carIdx >= SECOND_CLASS_FROM_CAR_IDX ? 12 : 0)
+      : 22 + carIdx * 0.35 + (carIdx >= SECOND_CLASS_FROM_CAR_IDX ? 3 : 0)
     return {
       carIdx,
       custId: 900000 + carIdx,
@@ -286,7 +295,7 @@ export class FakeIRacingSDK {
     sleepSync(remaining)
 
     const now = Date.now()
-    const dtSec = (now - this.lastTickAt) / 1000
+    const dtSec = ((now - this.lastTickAt) / 1000) * TIME_SCALE
     this.lastTickAt = now
     this.advance(dtSec)
     return true
@@ -322,11 +331,11 @@ export class FakeIRacingSDK {
     }
 
     const player = this.drivers[PLAYER_CAR_IDX]
-    const fuelBurnPerSec = 2.6 / player.basePaceSec // target: ~2.6 L/lap
+    const fuelBurnPerSec = (DOCUMENT ? 3.3 : 2.6) / player.basePaceSec // L per lap
     this.fuelLevel = Math.max(0, this.fuelLevel - fuelBurnPerSec * dtSec)
     // Down to 0% (flat) within a few minutes, so the Tires overlay quickly cycles through
     // its whole color range (green -> yellow -> dark -> flat/black) while testing.
-    const TIRE_WEAR_ZERO_AT_SEC = 240
+    const TIRE_WEAR_ZERO_AT_SEC = DOCUMENT ? 4 * 3600 : 240
     this.tireWearPct = Math.max(0, 100 - (this.simTimeSec / TIRE_WEAR_ZERO_AT_SEC) * 100)
 
     for (const driver of this.drivers) {
@@ -365,6 +374,11 @@ export class FakeIRacingSDK {
     }
   }
 
+  // Camera and radio cycles run in real time, also in document mode.
+  private realTimeSec(): number {
+    return this.simTimeSec / TIME_SCALE
+  }
+
   // Each car pushes for 6 s every 40 s, staggered by carIdx.
   private isP2pActive(driver: FakeDriverState): boolean {
     return driver.pitStopRemainingSec <= 0 && driver.p2pRemainingSec > 0 && (this.simTimeSec + driver.carIdx * 5) % 40 < 6
@@ -383,13 +397,13 @@ export class FakeIRacingSDK {
 
   private cameraCarIdx(): number {
     if (this.cameraOverrideCarIdx !== null) return this.cameraOverrideCarIdx
-    return Math.floor(this.simTimeSec / CAMERA_SWITCH_SEC) % this.drivers.length
+    return Math.floor(this.realTimeSec() / CAMERA_SWITCH_SEC) % this.drivers.length
   }
 
   // Every RADIO_CYCLE_SEC another car speaks for RADIO_TALK_SEC, with two short breaks inside.
   private radioCarIdx(): number {
-    const cycle = Math.floor(this.simTimeSec / RADIO_CYCLE_SEC)
-    const inCycle = this.simTimeSec - cycle * RADIO_CYCLE_SEC
+    const cycle = Math.floor(this.realTimeSec() / RADIO_CYCLE_SEC)
+    const inCycle = this.realTimeSec() - cycle * RADIO_CYCLE_SEC
     const talking = inCycle < RADIO_TALK_SEC && !(inCycle > 1.5 && inCycle < 1.8) && !(inCycle > 3 && inCycle < 3.2)
     return talking ? (cycle * 3) % this.drivers.length : -1
   }
@@ -405,6 +419,7 @@ export class FakeIRacingSDK {
   }
 
   private sessionFlags(): number {
+    if (DOCUMENT) return FLAG_BITS.green
     if (!TEAM_RACE) return FLAG_CYCLE[Math.floor(this.simTimeSec / FLAG_CYCLE_INTERVAL_SEC) % FLAG_CYCLE.length]
     const [from, to] = TEAM_CAUTION_SEC
     if (this.simTimeSec < from || this.simTimeSec >= to) return FLAG_BITS.green
@@ -498,7 +513,10 @@ export class FakeIRacingSDK {
     const player = this.drivers[PLAYER_CAR_IDX]
 
     // variations for speed, RPM and gear so it doesn't look constant, but like corners/straights
-    const speedMps = Math.max(15, AVG_SPEED_MPS * (0.55 + 0.45 * Math.sin(player.lapDistPct * Math.PI * 10)))
+    const wave = Math.sin(player.lapDistPct * Math.PI * 10)
+    const speedMps = DOCUMENT
+      ? DOCUMENT_TOP_SPEED_MPS * (0.6 + 0.4 * wave)
+      : Math.max(15, AVG_SPEED_MPS * (0.55 + 0.45 * wave))
     const gear = Math.min(6, Math.max(1, Math.floor(speedMps / 12) + 1))
     const revPhase = (player.lapDistPct * 10) % 1
     const rpm = RPM_IDLE + revPhase * (RPM_SL_BLINK + 500 - RPM_IDLE)
@@ -541,7 +559,9 @@ export class FakeIRacingSDK {
       // Team mode is a timed race, 32767 = no lap limit.
       SessionLapsTotal: scalarVar(TEAM_RACE ? 32767 : RACE_LAPS),
       PlayerCarPosition: scalarVar(positions[PLAYER_CAR_IDX]),
-      PlayerCarMyIncidentCount: scalarVar(0),
+      PlayerCarMyIncidentCount: scalarVar(2),
+      PlayerCarDriverIncidentCount: scalarVar(2),
+      PlayerCarTeamIncidentCount: scalarVar(TEAM_RACE ? 6 : 2),
 
       Speed: scalarVar(speedMps),
       RPM: scalarVar(rpm),
@@ -580,7 +600,7 @@ export class FakeIRacingSDK {
       CarIdxP2P_Status: arrayVar(this.drivers.map((d) => this.isP2pActive(d))),
       // One driver gets a drive-through every other 10 s, for the Standings penalty flag.
       CarIdxSessionFlags: arrayVar(
-        this.drivers.map((_, i) => (i === 3 && Math.floor(this.simTimeSec / 10) % 2 === 1 ? FLAG_BITS.black : 0))
+        this.drivers.map((_, i) => (!DOCUMENT && i === 3 && Math.floor(this.simTimeSec / 10) % 2 === 1 ? FLAG_BITS.black : 0))
       ),
       CarIdxRPM: arrayVar(this.drivers.map((d, i) => (i === PLAYER_CAR_IDX ? rpm : 6000))),
       CarIdxGear: arrayVar(this.drivers.map((d, i) => (i === PLAYER_CAR_IDX ? gear : 4))),
@@ -673,7 +693,7 @@ export class FakeIRacingSDK {
       TrackLength: `${(TRACK_LENGTH_M / 1000).toFixed(2)} km`,
       TrackLatitude: '45.620 m',
       TrackLongitude: '9.289 m',
-      WeekendOptions: { Date: '2026-06-20T00:00:00.000Z' },
+      WeekendOptions: { Date: '2026-06-20T00:00:00.000Z', IncidentLimit: '17x' },
       ...(TEAM_RACE ? { TeamRacing: 1, DCRuleSet: 'DriveFairShare_AllMustDrive', MinDrivers: 2, MaxDrivers: 3 } : {})
     }
   }

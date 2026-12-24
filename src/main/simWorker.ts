@@ -2,6 +2,7 @@ import { parentPort, workerData } from 'worker_threads'
 import type { SimulatorId, TrackShape } from '../shared/types'
 import type { SimSnapshot, SimSource } from './sim/snapshot'
 import { buildFrameMessages, type DisplayWindows } from './sim/core/frame'
+import { anonymizeSnapshot } from './sim/core/driverNames'
 import {
   buildDirectorFrame,
   buildDisplayFrame,
@@ -205,8 +206,9 @@ function postAppearance(snap: SimSnapshot): void {
 }
 
 function publishFrame(): void {
-  const snap = source.read()
-  if (!snap) return
+  const raw = source.read()
+  if (!raw) return
+  const snap = anonymizeSnapshot(raw)
   isDriving = snap.isDriving
 
   for (const message of buildFrameMessages(snap, windows)) post(message)

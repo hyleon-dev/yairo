@@ -1,3 +1,5 @@
+import type { SimCar, SimSnapshot } from '../snapshot'
+
 // Screenshot/README mode: keeps using real telemetry, but swaps every other
 // driver's name for a random fake one. This keeps real names out of screenshots.
 // Own car keeps its real name.
@@ -35,7 +37,15 @@ function fakeNameFor(carIdx: number): string {
   return name
 }
 
-export function displayDriverName(carIdx: number, ownCarIdx: number, realName: string): string {
-  if (!anonymizeNames || carIdx === ownCarIdx) return realName
-  return fakeNameFor(carIdx)
+// Runs once per tick on the fresh snapshot, so no real name reaches any payload.
+// iRacing puts the driver name into teamName in solo sessions, so that one gets the fake name too.
+export function anonymizeSnapshot(snap: SimSnapshot): SimSnapshot {
+  if (!anonymizeNames) return snap
+  const cars = snap.cars.map((car): SimCar => {
+    if (car.carIdx === snap.ownCarIdx) return car
+    const driverName = fakeNameFor(car.carIdx)
+    const teamName = !car.teamName ? '' : car.teamName === car.driverName ? driverName : `${driverName.split(' ')[1]} Racing`
+    return { ...car, driverName, teamName }
+  })
+  return { ...snap, cars }
 }

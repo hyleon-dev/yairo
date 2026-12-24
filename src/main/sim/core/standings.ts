@@ -3,7 +3,6 @@ import { estimateIratingChanges } from '../../iratingCalculator'
 import type { DriverStanding, StandingsClass, StandingsData } from '../../../shared/types'
 import { groupBy } from '../../../shared/utils'
 import type { SimCar, SimSnapshot } from '../snapshot'
-import { displayDriverName } from './driverNames'
 import { estimateRaceLapsRemaining } from './fuel'
 import { avgLapTimeSec, stintLaps } from './tracking'
 
@@ -78,11 +77,7 @@ function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
       position,
       hasLivePosition: car.position > 0,
       carNumber: car.carNumber,
-      displayName: displayDriverName(
-        car.carIdx,
-        snap.ownCarIdx,
-        car.teamName || car.driverName || `Driver #${car.carIdx}`
-      ),
+      displayName: car.teamName || car.driverName || `Driver #${car.carIdx}`,
       lapsCompleted,
       stintLaps: stintLaps(car.carIdx, lapsCompleted),
       lapDistPct: car.lapDistPct,

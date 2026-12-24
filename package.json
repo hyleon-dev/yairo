@@ -12,6 +12,7 @@
     "dev:mock-spectate": "cross-env IRSDK_MOCK=1 IRSDK_MOCK_SPECTATE=1 electron-vite dev",
     "dev:mock-team": "cross-env IRSDK_MOCK=1 IRSDK_MOCK_SPECTATE=1 IRSDK_MOCK_TEAM=1 electron-vite dev -- --director",
     "dev:document": "cross-env ANONYMIZE_DRIVER_NAMES=1 OVERLAY_SCREENSHOTS=1 electron-vite dev",
+    "dev:mock-document": "cross-env IRSDK_MOCK=1 IRSDK_MOCK_DOCUMENT=1 OVERLAY_SCREENSHOTS=1 electron-vite dev -- --director",
     "dev:debug": "electron-vite dev --inspect --sourcemap",
     "dump:iracing": "tsx scripts/dump-iracing-data.js",
     "dump:iracing-raw": "node scripts/dump-iracing-raw.js",
