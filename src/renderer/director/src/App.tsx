@@ -19,6 +19,7 @@ import {
 import { messages } from '../../../shared/messages'
 import { PresetPicker } from '../../control/src/PresetPicker'
 import { Dropdown } from '../../control/src/Dropdown'
+import { ToggleSwitch } from '../../control/src/Elements'
 import { availableCameraTargets } from '../../../shared/cameraTargets'
 import { replayAvailable } from '../../../shared/directorFormat'
 import { Field } from './Panel'
@@ -468,6 +469,16 @@ export default function App() {
                     onChange={(patch) => api.director.setSettings('clock', patch)}
                     onSunCorrection={(trackId, hours) => api.director.setSunCorrection(trackId, hours).then(setSunCorrection)}
                   />
+                </Panel>
+
+                <Panel title={m.trackMapHeading} info={m.trackMapHint} collapsibleId="trackMap">
+                  <div className="director-fields">
+                    <ToggleSwitch
+                      label={m.trackMapArrows}
+                      checked={settings.trackMap.directionArrows}
+                      onChange={(directionArrows) => api.director.setSettings('trackMap', { directionArrows })}
+                    />
+                  </div>
                 </Panel>
 
                 <Panel title={m.onboardHeading} info={m.onboardHint} collapsibleId="onboard">

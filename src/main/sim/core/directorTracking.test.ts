@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SimCar, SimSnapshot } from '../snapshot'
 import {
+  buildDirectorFrame,
   discardDirectorTracking,
   exportDirectorTracking,
   importDirectorTracking,
@@ -128,6 +129,52 @@ describe('replay file', () => {
     expect(isReplayJump(100, 103)).toBe(true)
     expect(isReplayJump(100, 100.5)).toBe(false)
     expect(isReplayJump(100, 100)).toBe(false)
+  })
+})
+
+describe('order at the finish', () => {
+  // Official positions stay at 0 before 1 until `officialSwapped`, like iRacing's late results.
+  const at = (timeSec: number, state: string, distances: [number, number], officialSwapped = false) => {
+    const cars = distances.map((distance, carIdx) => ({
+      ...car(carIdx, String(carIdx), false),
+      position: officialSwapped ? 2 - carIdx : carIdx + 1,
+      lapsCompleted: Math.floor(distance),
+      lapDistPct: distance % 1
+    }))
+    const tick = snap('finish', timeSec, cars, state)
+    updateDirectorTracking(tick)
+    const frame = buildDirectorFrame(tick)
+    return frame.cars.map((entry) => `${entry.carIdx}:P${entry.classPosition}${entry.finished ? ' finished' : ''}`)
+  }
+
+  it('keeps a pass on the last lap until the official result is there', () => {
+    for (let i = 0; i <= 50; i++) at(100 + i, 'racing', [34.4 + i * 0.008, 34.38 + i * 0.01])
+    expect(at(151, 'checkered', [34.808, 34.9])).toEqual(['1:P1', '0:P2'])
+    expect(at(161, 'checkered', [34.9, 35.001])).toEqual(['1:P1 finished', '0:P2'])
+    expect(at(171, 'checkered', [35.001, 35.05])).toEqual(['1:P1 finished', '0:P2 finished'])
+    // The winner slows down on the cool-down lap.
+    expect(at(181, 'cooldown', [35.2, 35.06])).toEqual(['1:P1 finished', '0:P2 finished'])
+    expect(at(187, 'cooldown', [35.3, 35.07], true)).toEqual(['1:P1 finished', '0:P2 finished'])
+  })
+})
+
+describe('position history', () => {
+  // Car 1 passes car 0, the official positions stay old.
+  const drive = (sessionKey: string, state: string) => {
+    for (let i = 0; i <= 100; i++) {
+      const cars = [34.4 + i * 0.008, 34.38 + i * 0.01].map((distance, carIdx) => ({
+        ...car(carIdx, String(carIdx), false),
+        lapsCompleted: Math.floor(distance),
+        lapDistPct: distance % 1
+      }))
+      updateDirectorTracking(snap(sessionKey, 100 + i, cars, i < 45 ? 'racing' : state))
+    }
+    const history = exportDirectorTracking()!.data.raceHistory!
+    return history.laps.flatMap(([carIdx, laps]) => laps.map(([lap, , classPosition]) => `${carIdx}: lap ${lap} P${classPosition}`))
+  }
+
+  it.each(['racing', 'checkered'])('stores the position at the line in state %s', (state) => {
+    expect(drive(`history-${state}`, state).sort()).toEqual(['0: lap 35 P2', '1: lap 35 P1'])
   })
 })
 

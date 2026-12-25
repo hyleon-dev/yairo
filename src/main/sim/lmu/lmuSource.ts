@@ -486,7 +486,8 @@ function buildCars(
         fuel: telemetry && { fuelLevelL: telemetry.fuel, virtualEnergyPct: virtualEnergyPct(telemetry) },
         tires: telemetry && hasTireData(telemetry) ? buildTires(telemetry) : undefined,
         pitStops: vehicle.numPitstops,
-        penalties: vehicle.numPenalties
+        penalties: vehicle.numPenalties,
+        finished: vehicle.finishStatus === FINISH_STATUS_FINISHED
       }
     })
 }

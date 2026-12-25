@@ -22,6 +22,11 @@ function kindOf(frame: DirectorFrame): Kind {
   return 'standings'
 }
 
+// iRacing repeats the driver name as team name in races without teams.
+function hasTeam(car: DirectorCar): boolean {
+  return car.teamName !== '' && car.teamName !== car.name
+}
+
 interface RowProps {
   car: DirectorCar
   kind: Kind
@@ -59,7 +64,7 @@ function Row({ car, kind, isRace, index, images }: RowProps) {
       {/* The car image shows the make already. */}
       {!images.car && <span className="bc-class-logo">{logo && <img src={logo} alt="" />}</span>}
       {kind === 'grid' ? (
-        <span className="bc-class-team">{car.teamName !== car.name ? car.teamName : car.carName}</span>
+        <span className="bc-class-team">{hasTeam(car) ? car.teamName : car.carName}</span>
       ) : (
         <>
           {isRace && <span className="bc-class-num bc-class-laps">{car.lapsCompleted}</span>}
@@ -74,7 +79,7 @@ function Row({ car, kind, isRace, index, images }: RowProps) {
   )
 }
 
-function Header({ kind, isRace, images }: { kind: Kind; isRace: boolean; images: ImageChoice }) {
+function Header({ kind, isRace, images, teams }: { kind: Kind; isRace: boolean; images: ImageChoice; teams: boolean }) {
   return (
     <div className="bc-class-row bc-class-header">
       <span className="bc-class-pos">{m.colPos}</span>
@@ -85,7 +90,7 @@ function Header({ kind, isRace, images }: { kind: Kind; isRace: boolean; images:
       <span className="bc-class-name">{m.colDriver}</span>
       {images.car ? <span className="bc-class-car" /> : <span className="bc-class-logo" />}
       {kind === 'grid' ? (
-        <span className="bc-class-team">{m.colTeam}</span>
+        <span className="bc-class-team">{teams ? m.colTeam : m.colCar}</span>
       ) : (
         <>
           {isRace && <span className="bc-class-num bc-class-laps">{m.colLaps}</span>}
@@ -120,6 +125,7 @@ export function ClassificationGraphic({ frame, classId, images: chosen }: Classi
   // Columns only when the sim has images (not LMU).
   const hasImages = cars.some((car) => car.carImage || car.helmetImage)
   const images = { car: chosen.car && hasImages, helmet: chosen.helmet && hasImages }
+  const teams = cars.some(hasTeam)
   let index = 0
   return (
     // Keyed by class, so a class switch lets the rows slide in again.
@@ -136,7 +142,7 @@ export function ClassificationGraphic({ frame, classId, images: chosen }: Classi
       <div className="bc-class-columns">
         {columns.map((column, columnIndex) => (
           <div key={columnIndex} className={`bc-class-column ${columns.length > 1 ? 'half' : ''}`}>
-            <Header kind={kind} isRace={isRace} images={images} />
+            <Header kind={kind} isRace={isRace} images={images} teams={teams} />
             {column.map((car) => (
               <Row key={car.carIdx} car={car} kind={kind} isRace={isRace} index={index++} images={images} />
             ))}

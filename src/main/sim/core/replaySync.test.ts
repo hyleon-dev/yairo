@@ -46,6 +46,15 @@ function frame(timeSec: number, cars: DirectorCar[], patch: Partial<DirectorFram
 }
 
 describe('ReplayRecorder', () => {
+  it('shows a car as finished only from its finish on', () => {
+    const recorder = new ReplayRecorder()
+    recorder.record(frame(100, [car(1, 1, 0.99)]))
+    recorder.record(frame(101, [car(1, 1, 0.01, { finished: true, isClassFastestLap: true })]))
+    const live = frame(200, [car(1, 1, 0.5, { finished: true })])
+    expect(recorder.displayFrame(live, 100).cars[0].finished).toBe(false)
+    expect(recorder.displayFrame(live, 101).cars[0]).toMatchObject({ finished: true, isClassFastestLap: true })
+  })
+
   it('passes the live frame through when the sim reports no picture time', () => {
     const recorder = new ReplayRecorder()
     const live = frame(10, [car(1, 1, 0.5)])

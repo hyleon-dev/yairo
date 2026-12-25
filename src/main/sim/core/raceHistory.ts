@@ -43,7 +43,7 @@ export interface RaceHistoryContext {
   recordConditions: boolean
   // Caution or red flag right now.
   yellow: boolean
-  classPosition: (carIdx: number) => number | null
+  classPosition: (carIdx: number, lap: number) => number | null
   conditions: () => Omit<DirectorConditionsSample, 'timeSec'>
 }
 
@@ -126,7 +126,7 @@ export class RaceHistory {
     car.yellow ||= context.yellow
 
     if (sample.lapsCompleted > car.lapsCompleted && context.recordLaps) {
-      const position = context.classPosition(sample.carIdx)
+      const position = context.classPosition(sample.carIdx, sample.lapsCompleted)
       if (position !== null) {
         const early = car.earlyLapTime
         car.laps.push({

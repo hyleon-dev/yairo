@@ -16,7 +16,7 @@ import { clamp01 } from '../../../../shared/utils'
 import { manufacturerLogoDataUri } from '../../../overlay/src/manufacturerLogos/registry'
 import { useFlip } from '../useFlip'
 import { watchLap, type LapWatch } from '../lapFlyout'
-import { sessionLabel, sessionProgress } from '../sessionFormat'
+import { isQualifying, sessionLabel, sessionProgress } from '../sessionFormat'
 import { stagger } from '../anim'
 
 const m = messages.broadcast
@@ -57,7 +57,7 @@ function SessionHead({ session, lapsToGoFrom, elapsed, sof, sync, replayBadge }:
       {/* Keyed so a flag change wipes in again. Green only shows as a thin bar. */}
       {flag && (
         <div key={flag} className={`bc-tower-flag bc-tower-flag-${flag}`}>
-          {flag !== 'green' && m.towerFlags[flag]}
+          {flag !== 'green' && <span className="bc-tower-flag-text">{m.towerFlags[flag]}</span>}
         </div>
       )}
     </div>
@@ -190,6 +190,8 @@ interface TowerRowProps {
   mode: TowerMode
   flyoutSec: number | null
   isRace: boolean
+  // Off in qualifying: the times matter there, also of cars that are done.
+  showStatus: boolean
   index: number
   onCamera: boolean
   favorite: boolean
@@ -198,7 +200,7 @@ interface TowerRowProps {
   teamName: boolean
 }
 
-function TowerRow({ car, mode, flyoutSec, isRace, index, onCamera, favorite, detached, teamName }: TowerRowProps) {
+function TowerRow({ car, mode, flyoutSec, isRace, showStatus, index, onCamera, favorite, detached, teamName }: TowerRowProps) {
   const [flyout, onFlyoutEnd] = useLapFlyout(car, flyoutSec)
   const lastPosition = useRef(car.classPosition)
   const [flash, setFlash] = useState<{ up: boolean; count: number } | null>(null)
@@ -213,10 +215,13 @@ function TowerRow({ car, mode, flyoutSec, isRace, index, onCamera, favorite, det
 
   const logo = manufacturerLogoDataUri(car.manufacturerLogoKey)
   const value = rowValue(car, mode, isRace, car.classPosition === 1)
-  const badge = car.status === 'pit' ? m.towerPit : car.status === 'out' ? m.towerOut : null
+  // Cars park or leave right after the finish, so finished comes before pit and out.
+  const status = showStatus && !car.finished ? car.status : 'running'
+  const out = status === 'out'
+  const badge = status === 'pit' ? m.towerPit : out ? m.towerOut : null
   return (
     <div
-      className={`bc-tower-row bc-tower-row-in ${car.status === 'out' ? 'bc-tower-row-out' : ''} ${
+      className={`bc-tower-row bc-tower-row-in ${out ? 'bc-tower-row-out' : ''} ${
         onCamera ? 'bc-tower-row-camera' : ''
       } ${favorite ? 'bc-tower-row-favorite' : ''} ${detached ? 'bc-tower-row-detached' : ''}`}
       data-flip-key={car.carIdx}
@@ -242,8 +247,10 @@ function TowerRow({ car, mode, flyoutSec, isRace, index, onCamera, favorite, det
         {favorite && <Star className="bc-tower-star" strokeWidth={2} />}
       </span>
       <span className="bc-tower-value">
-        {badge ? (
-          <span key={badge} className={`bc-tower-badge bc-value-in bc-tower-badge-${car.status}`}>
+        {car.finished ? (
+          <span className="bc-tower-finished bc-value-in" role="img" aria-label={m.towerCarFinished} />
+        ) : badge ? (
+          <span key={badge} className={`bc-tower-badge bc-value-in bc-tower-badge-${status}`}>
             {badge}
           </span>
         ) : (
@@ -351,6 +358,7 @@ export function TowerGraphic({ frame, settings, lapsToGoFrom, mainClassId, favor
           mode={settings.mode}
           flyoutSec={settings.lapFlyout ? settings.lapFlyoutSec : null}
           isRace={session.isRace}
+          showStatus={!isQualifying(session.type)}
           index={index++}
           onCamera={car.carIdx === cameraCarIdx}
           favorite={car.carIdx === favoriteCarIdx}

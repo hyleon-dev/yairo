@@ -120,6 +120,12 @@ export class OvertakeCooldown {
   }
 }
 
+// Without retired cars, a leader that dropped out can have more laps than the winner.
+function highestClassLap(cars: DirectorCar[], classId: number): number {
+  const laps = cars.filter((car) => car.classId === classId && (car.status !== 'out' || car.finished)).map((car) => car.lapsCompleted)
+  return Math.max(...laps)
+}
+
 // Finds events by comparing two director frames. Starts fresh with each session.
 export class EventDetector {
   private last: DirectorFrame | null = null
@@ -330,16 +336,13 @@ export class EventDetector {
       }
     }
 
-    // Class winner: the class leader completes a lap under the chequered flag.
-    const chequered = frame.session.state === 'checkered' || flagNow === 'checkered'
-    if (frame.session.isRace && chequered) {
-      for (const car of frame.cars) {
-        const before = prevByIdx.get(car.carIdx)
-        if (!before || car.classPosition !== 1 || this.wonClassIds.has(car.classId)) continue
-        if (car.lapsCompleted <= before.lapsCompleted) continue
-        this.wonClassIds.add(car.classId)
-        events.push({ ...base, type: 'winner', car: eventCar(car) })
-      }
+    // Class winner: the first finisher with more laps than its class had before.
+    for (const car of frame.cars) {
+      const before = prevByIdx.get(car.carIdx)
+      if (!before || !car.finished || car.lapsCompleted <= before.lapsCompleted) continue
+      if (this.wonClassIds.has(car.classId) || car.lapsCompleted <= highestClassLap(prev.cars, car.classId)) continue
+      this.wonClassIds.add(car.classId)
+      events.push({ ...base, type: 'winner', car: eventCar({ ...car, classPosition: 1 }) })
     }
 
     return events

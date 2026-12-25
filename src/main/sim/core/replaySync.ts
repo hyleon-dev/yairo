@@ -14,6 +14,7 @@ import { rivalEntry } from './teamCar'
 
 const STATUSES: DirectorCarStatus[] = ['running', 'pit', 'out']
 const FASTEST_FLAG = 1
+const FINISHED_FLAG = 2
 
 // Values per car in one record row, in this order.
 const CAR_FIELDS = [
@@ -101,7 +102,7 @@ export class ReplayRecorder {
       cars[at + FIELD.status] = STATUSES.indexOf(car.status)
       cars[at + FIELD.pitStops] = car.pitStops
       cars[at + FIELD.tireCompound] = car.tireCompound
-      cars[at + FIELD.flags] = car.isClassFastestLap ? FASTEST_FLAG : 0
+      cars[at + FIELD.flags] = (car.isClassFastestLap ? FASTEST_FLAG : 0) | (car.finished ? FINISHED_FLAG : 0)
     })
     const { leaderLap, lapsToGo, timeRemainSec, raceElapsedSec, timeOfDaySec, flags, state } = frame.session
     const entry: RecordEntry = {
@@ -201,6 +202,7 @@ export class ReplayRecorder {
         pitStops: v(FIELD.pitStops),
         tireCompound: v(FIELD.tireCompound),
         isClassFastestLap: (v(FIELD.flags) & FASTEST_FLAG) !== 0,
+        finished: (v(FIELD.flags) & FINISHED_FLAG) !== 0,
         // Values of the live moment that would be wrong in the past.
         intervalTrendPerLapSec: null,
         incident: null,

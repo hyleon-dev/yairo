@@ -1,3 +1,4 @@
+import type { CarFinish } from './finish'
 import type { TimingLoops } from './timingLoops'
 
 // A car only takes a place when it leads by this much at a timing line. Side by side
@@ -10,6 +11,8 @@ export interface OrderCar {
   officialPosition: number
   // Laps driven, for cars without timing data (e.g. not in the world).
   distance: number
+  // Set once the car took the chequered flag.
+  finish?: CarFinish | null
 }
 
 // Live running order from the timing lines. The sim's own positions often only
@@ -65,6 +68,13 @@ export class LiveRaceOrder {
   }
 
   private hasPassed(challenger: OrderCar, holder: OrderCar): boolean {
+    // A finished car keeps its laps and its place at the line, the cool-down lap does not count.
+    if (challenger.finish && holder.finish) {
+      const lapsAhead = challenger.finish.laps - holder.finish.laps
+      return lapsAhead > 0 || (lapsAhead === 0 && challenger.finish.sequence < holder.finish.sequence)
+    }
+    if (challenger.finish) return challenger.finish.laps > holder.distance
+    if (holder.finish) return challenger.distance > holder.finish.laps
     const bothTimed =
       this.timing.progress(challenger.carIdx) !== null && this.timing.progress(holder.carIdx) !== null
     if (!bothTimed) return challenger.distance > holder.distance

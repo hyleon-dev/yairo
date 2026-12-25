@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DirectorSession } from '../../../shared/director'
-import { hoursMinutes, raceClock, timeOfDay } from './sessionFormat'
+import { hoursMinutes, isQualifying, raceClock, timeOfDay } from './sessionFormat'
 
 function session(extra: Partial<DirectorSession>): DirectorSession {
   return {
@@ -15,6 +15,13 @@ function session(extra: Partial<DirectorSession>): DirectorSession {
     ...extra
   } as DirectorSession
 }
+
+describe('isQualifying', () => {
+  it('knows the qualifying types of both sims', () => {
+    for (const type of ['Qualify', 'Lone Qualify', 'Open Qualify']) expect(isQualifying(type)).toBe(true)
+    for (const type of ['Race', 'Practice', 'Offline Testing', 'Warmup']) expect(isQualifying(type)).toBe(false)
+  })
+})
 
 describe('raceClock', () => {
   it('shows the hour of a long race with the time left', () => {

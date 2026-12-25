@@ -42,6 +42,7 @@ function car(carIdx: number, classPosition: number, extra: Partial<DirectorCar> 
     stintCount: 0,
     driverChanges: 0,
     status: 'running',
+    finished: false,
     pitStops: 0,
     tireCompound: -1,
     tireCompoundName: null,
@@ -230,14 +231,60 @@ describe('EventDetector', () => {
     expect(restart).toEqual([expect.objectContaining({ type: 'flag', flag: 'green' })])
   })
 
-  it('reports the class winner once', () => {
-    const detector = new EventDetector()
-    detector.update(frame([car(1, 1, { lapsCompleted: 19 }), car(2, 2, { lapsCompleted: 19 })]))
-    const chequered = { state: 'checkered', flags: FLAG_BITS.checkered }
-    const first = detector.update(frame([car(1, 1, { lapsCompleted: 20 }), car(2, 2, { lapsCompleted: 19 })], chequered))
-    expect(first.filter((event) => event.type === 'winner').map((event) => event.car?.carIdx)).toEqual([1])
-    const later = detector.update(frame([car(1, 1, { lapsCompleted: 21 }), car(2, 2, { lapsCompleted: 20 })], chequered))
-    expect(later.filter((event) => event.type === 'winner')).toEqual([])
+  describe('class winner', () => {
+    const chequered = { state: 'checkered', flags: 0 } as const
+    const done = (lapsCompleted: number, extra: Partial<DirectorCar> = {}) => ({ lapsCompleted, finished: true, ...extra })
+    const winners = (...frames: DirectorCar[][]) => {
+      const detector = new EventDetector()
+      return frames
+        .flatMap((cars) => detector.update(frame(cars, chequered)))
+        .filter((event) => event.type === 'winner')
+        .map((event) => event.car?.carIdx)
+    }
+
+    it('is reported once', () => {
+      expect(
+        winners(
+          [car(1, 1, { lapsCompleted: 19 }), car(2, 2, { lapsCompleted: 19 })],
+          [car(1, 1, done(20)), car(2, 2, { lapsCompleted: 19 })],
+          [car(1, 1, done(20)), car(2, 2, done(20))],
+          [car(1, 1, done(21)), car(2, 2, done(20))]
+        )
+      ).toEqual([1])
+    })
+
+    it('waits for the finish when a class leader crosses the line before the overall leader', () => {
+      const gt = { classId: 2 }
+      expect(
+        winners(
+          [car(1, 1, { lapsCompleted: 19 }), car(2, 1, { ...gt, lapsCompleted: 16 })],
+          [car(1, 1, { lapsCompleted: 19 }), car(2, 1, { ...gt, lapsCompleted: 17 })]
+        )
+      ).toEqual([])
+      expect(
+        winners(
+          [car(1, 1, { lapsCompleted: 19 }), car(2, 1, { ...gt, lapsCompleted: 17 }), car(3, 2, { ...gt, lapsCompleted: 16 })],
+          [car(1, 1, done(20)), car(2, 1, { ...gt, lapsCompleted: 17 }), car(3, 2, { ...gt, lapsCompleted: 16 })],
+          [car(1, 1, done(20)), car(2, 1, { ...gt, lapsCompleted: 17 }), car(3, 2, done(17, gt))],
+          [car(1, 1, done(20)), car(2, 1, done(18, gt)), car(3, 2, done(17, gt))]
+        )
+      ).toEqual([1, 2])
+    })
+
+    it('is the first car at the line, also while the positions are still old', () => {
+      expect(
+        winners(
+          [car(1, 1, { lapsCompleted: 19 }), car(2, 2, { lapsCompleted: 19 })],
+          [car(1, 1, { lapsCompleted: 19 }), car(2, 2, done(20))],
+          [car(1, 1, done(20)), car(2, 2, done(20))]
+        )
+      ).toEqual([2])
+    })
+
+    it('ignores the laps of a retired leader', () => {
+      const retired = car(1, 1, { lapsCompleted: 20, status: 'out' })
+      expect(winners([retired, car(2, 2, { lapsCompleted: 19 })], [retired, car(2, 2, done(20))])).toEqual([2])
+    })
   })
 
   it('reports a retired car once, also when it drops out of the world again', () => {

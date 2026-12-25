@@ -414,6 +414,10 @@ export interface DirectorSettings {
     // Ghost dot on the track map graphic where the car would rejoin.
     ghostOnMap: boolean
   }
+  trackMap: {
+    // Driving direction next to the start/finish line.
+    directionArrows: boolean
+  }
   onboard: {
     speedUnit: SpeedUnit
   }
@@ -529,6 +533,7 @@ export const DEFAULT_DIRECTOR_SETTINGS: DirectorSettings = {
   },
   replay: { preRollSec: 6, replayDurationSec: 12, replaySlowMotion: false, replayLowerThird: true },
   pitWindow: { ghostOnMap: true },
+  trackMap: { directionArrows: true },
   liveLap: { liveLapReference: 'class', liveLapHoldSec: 4 },
   onboard: { speedUnit: 'kph' },
   stints: { minDriveMin: 0, maxDriveMin: 0 },
@@ -675,6 +680,8 @@ export interface DirectorCar {
   stintCount: number
   driverChanges: number
   status: DirectorCarStatus
+  // Race: crossed the line after the chequered flag.
+  finished: boolean
   pitStops: number
   // -1 = unknown
   tireCompound: number

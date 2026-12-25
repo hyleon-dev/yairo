@@ -85,7 +85,7 @@ The order is the same as in the director window: graphics you switch often come 
 | Event Banner | `/director/banner` | 900 × 160 | Race events, see [Events](#events-and-the-event-banner) |
 | Session Bar | `/director/sessionBar` | 1100 × 80 | Session, track, race clock with progress, temperatures, weather, time of day and flag in one line (see [Race clock](#race-clock)). Always the same width, a long track name is shortened with "…" |
 | Race Control | `/director/raceControl` | 600 × 380 | The last 6 events as a feed |
-| Track Map | `/director/trackmap` | 800 × 450 | All cars on the track map. Battle pair, camera car and favorite are drawn larger with their code, cars in the pits are faded. |
+| Track Map | `/director/trackmap` | 800 × 450 | All cars on the track map. Battle pair, camera car and favorite are drawn larger with their code, cars in the pits are faded. A checkered line marks start/finish, with arrows for the driving direction next to it (**Graphics** tab, **Track map**, can be switched off). |
 | Radio | `/director/radio` | 760 × 150 | Who is talking on the radio right now (iRacing only, see below) |
 | Onboard | `/director/onboard` | 640 × 180 | Telemetry of the camera car: gear, speed, rpm bar, throttle and brake where available, P2P (see "Onboard") |
 | Live Lap | `/director/liveLap` | 900 × 180 | Running lap of the camera car (or a picked car): time, delta, sector boxes in purple/green/yellow and, outside of races, the projected class position (see "Live lap") |
@@ -99,7 +99,7 @@ The order is the same as in the director window: graphics you switch often come 
 | Pit Window | `/director/pitWindow` | 800 × 200 | Where the pit window car would rejoin after a stop now: class position, gap to the car ahead and behind (see "Pit window") |
 | Replay Badge | `/director/replay` | 240 × 80 | A "Replay" badge. Only visible while a replay plays, even when on air. |
 | Session Intro | `/director/intro` | 1200 × 520 | Session type, track, layout, location, length, turns, laps or duration, temperatures, sky, rain, track state, wind, cars and strength of field per class |
-| Grid / Result | `/director/classification` | 1920 × 1080 | Full screen. Before the start "Starting grid", after the chequered flag "Result", in between "Standings". Uses the main class of the tower. More than 20 cars are shown in two columns. |
+| Grid / Result | `/director/classification` | 1920 × 1080 | Full screen. Before the start "Starting grid", after the chequered flag "Result", in between "Standings". The starting grid also shows the team, or the car in races without teams. Uses the main class of the tower. More than 20 cars are shown in two columns. |
 
 Driver **codes** are three letters like on TV (usually from the last name) and stay the same for a driver during the session.
 
@@ -109,7 +109,7 @@ The battle pair is picked with **A** and **B** in the driver list. Which car is 
 
 ### Live race order
 
-The sims update positions only at the start/finish line. During a race, the director keeps its own order from the timing lines, so positions in the tower, battle and gaps change right after an overtake. A position only changes when the attacker is clearly ahead (0.15 s) at a timing line, side by side is not yet an overtake. Before the start and after the chequered flag, the official positions of the sim are used.
+The sims update positions only at the start/finish line. During a race, the director keeps its own order from the timing lines, so positions in the tower, battle and gaps change right after an overtake. A position only changes when the attacker is clearly ahead (0.15 s) at a timing line, side by side is not yet an overtake. The order stays live until each car is at the finish: finished cars keep their place from the line, the cool-down lap does not count. In iRacing the official result takes over a few seconds after the end of the race, LMU has it right from the chequered flag. Before the start the positions of the sim are used.
 
 ## Scenes
 
@@ -167,7 +167,7 @@ The director detects race events by itself:
 | Incident | A car on track is far slower than the cars of its class in the same part of the track (**Slow car**), stands still on the track (**Stopped car**) or is slow or stands off the track (**Off track**, iRacing only). More cars at the same place within 5 seconds join one event (**Incident** with all cars). The location is the third of the lap ("S2"), the sims give no sector or corner names. Races under green only: not under caution or red flag, not after the chequered flag, not in the pits. The track map graphic lets the car blink yellow, the driver list shows a warning sign. |
 | Flag | Caution, red flag, final lap, chequered flag, **ONE TO GO** (one lap to the restart, iRacing). Green only at the race start and at a restart after a caution or red flag. Local yellows are not shown. |
 | Laps to go | "5 laps to go" when the overall leader starts the lap with that many laps left. Number set in the event settings (2 to 20, default 5), optionally also at each lap after (4, 3, 2). The last lap is the final lap flag. Lap races only: iRacing gives no lap estimate in timed races. Only counts the director saw live, so it does not report old counts when started late. |
-| Winner | The class leader finishes under the chequered flag |
+| Winner | The first car of its class finishes under the chequered flag |
 | Retired | A car is out of the race |
 | Driver change | Another driver drives the car, e.g. in a team race: "Driver change · Mueller → Schmidt". Races only. |
 | Lucky dog, wave around, end of line | iRacing under caution: a car gets the free pass (**Lucky dog**), is waved around (**Wave around**) or has to go to the back (**End of line**). Cars with the same within 10 seconds join one event ("Also DEF · GHI"). Each car once per caution. |
@@ -250,6 +250,10 @@ The tower shows the classification of a main class. Settings in the Timing tower
 - **"Laps to go" in the header** (default on): "5 to go" instead of "Lap 46 / 50", then "Final lap". Also in the session bar. **From laps left** sets when it starts (2 to 99, default 5), independent of the laps to go banner.
 
 The header shows the session and "Lap x / y" in lap races or the remaining time in timed races, then "Final lap" and "Finished". A thin bar shows the current flag. Position changes move the rows smoothly and light up green or red.
+
+After the chequered flag, each car that crosses the line shows a chequered flag instead of its value, also when it parks in the pits or leaves the server afterwards. Lapped cars that cross the line just before the leader still have to finish their next lap.
+
+In qualifying the tower never shows **Pit** or **Out**, so the times and gaps of drivers who are done stay visible.
 
 The car on camera and the favorite are highlighted and always visible: if they are further back than the rows shown, they replace the last row of their class.
 
@@ -461,7 +465,7 @@ Actions use `POST` and only work while the director window is open (otherwise `4
 | Pit window ghost on the track map | Supported | Not available yet (the LMU map has no lap position) |
 | Incident "off track" | Supported | Not available, LMU reports no off-track state. Slow and stopped cars work. |
 | Saved session data | Found by the session ID in online sessions | LMU has no session ID. A new event with the same track and settings looks like the old session. If you open the director there later than the saved time, the old data comes back, use **Discard**. |
-| Track map | Bundled iRacing track maps | Track outline from LMU itself |
+| Track map | Bundled iRacing track maps | Track outline from LMU itself. The start/finish line appears once a car is on track. |
 | Special cameras | Incident, Leader, Most exciting | Leader only |
 | Clean feed | Hides iRacing's UI | Not available |
 | Tire compound | Names from the session's tire list. Not shown in offline replays, iRacing does not store the compound there. | Front compound name of each car |

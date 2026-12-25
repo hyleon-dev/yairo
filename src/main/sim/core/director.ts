@@ -34,6 +34,7 @@ import { predictPitWindow, referenceLapSec } from './pitPrediction'
 import { SectorTiming, type SectorTimingState } from './sectorTiming'
 import { OnboardTracker } from './onboard'
 import { StintTracker, type StintState } from './stints'
+import { FinishTracker, type FinishState } from './finish'
 import { RaceHistory, resolveHistoryCars, type RaceHistoryState } from './raceHistory'
 import { ReplayRecorder, type ReplayRecordState } from './replaySync'
 import { pitInLaps, rivalEntry, teamDrivers } from './teamCar'
@@ -88,6 +89,8 @@ export interface DirectorTrackingData extends LapStatsState {
   raceHistory?: RaceHistoryState
   // Coarse record of the car values for the replay sync. Missing in files saved before 21.12.2026.
   replayRecord?: ReplayRecordState
+  // Cars that took the chequered flag. Missing in files saved before 25.12.2026.
+  finishedCars?: FinishState
 }
 
 export interface DirectorTrackingExport {
@@ -118,6 +121,7 @@ export function exportDirectorTracking(
       stints: stints.exportState(),
       raceHistory: raceHistory.exportState(),
       replayRecord: replayRecorder.exportState(),
+      finishedCars: finish.exportState(),
       ...exportLapStats()
     }
   }
@@ -146,6 +150,7 @@ function applyImport(data: DirectorTrackingData): void {
   if (data.stints) stints.importState(data.stints, keep)
   if (data.raceHistory) raceHistory.importState(data.raceHistory, keep)
   if (data.replayRecord) replayRecorder.importState(data.replayRecord, keep)
+  if (Array.isArray(data.finishedCars)) finish.importState(data.finishedCars.filter((entry) => Array.isArray(entry) && keep(entry[0])))
   importLapStats(data, keep)
 }
 
@@ -170,6 +175,8 @@ function resetTracking(): void {
   fuelUse.reset()
   raceHistory.reset()
   replayRecorder.reset()
+  finish.reset()
+  cooldownSinceSec = null
 }
 
 // "Discard" in the director window. Also clears the overlay lap stats, they came back with the import.
@@ -191,6 +198,10 @@ const stints = new StintTracker()
 const fuelUse = new FuelUse()
 const raceHistory = new RaceHistory()
 const replayRecorder = new ReplayRecorder()
+const finish = new FinishTracker()
+let cooldownSinceSec: number | null = null
+// The last car finishes just before the cooldown, its official result comes up to 3 s later.
+const OFFICIAL_RESULT_DELAY_SEC = 5
 let liveLapRequest: LiveLapRequest = { carIdx: null, reference: 'class', holdSec: 4 }
 
 const raceOrder = new LiveRaceOrder(timing)
@@ -345,10 +356,15 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
     }))
   )
 
+  const raceSession = isRaceSession(snap)
+  finish.update(raceSession && (state === 'checkered' || state === 'cooldown'), onTrackCars)
+  if (state !== 'cooldown') cooldownSinceSec = null
+  else cooldownSinceSec ??= sessionTimeSec
+
   raceOrder.update(
     snap.cars.map((car) => {
       const values = withFallbacks(car)
-      return { carIdx: car.carIdx, officialPosition: values.position, distance: values.lapsCompleted + Math.max(0, car.lapDistPct) }
+      return { carIdx: car.carIdx, officialPosition: values.position, distance: values.lapsCompleted + Math.max(0, car.lapDistPct), finish: finish.get(car.carIdx) }
     })
   )
   battles.track(snap)
@@ -361,7 +377,6 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
     }))
   )
 
-  const raceSession = isRaceSession(snap)
   const recording = raceSession && (state === 'racing' || state === 'checkered')
   let classPositions: Map<number, { position: number }> | null = null
   const classPosition = (carIdx: number): number | null => {
@@ -369,6 +384,11 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
     const position = classPositions.get(carIdx)?.position ?? 0
     return position > 0 ? position : null
   }
+  // Same order as in the tower. The official position is from the crossing before, spectators in iRacing
+  // have no other. It stays for the start, the order on track is not reliable there.
+  const livePositionByCar = useLiveOrder(snap) ? livePositions(snap) : null
+  const lapClassPosition = (carIdx: number, lap: number): number | null =>
+    (lap > 0 ? livePositionByCar?.get(carIdx)?.classPosition : undefined) ?? classPosition(carIdx)
   stints.update(
     {
       timeSec: sessionTimeSec,
@@ -393,7 +413,7 @@ export function updateDirectorTracking(snap: SimSnapshot): DirectorTrackingExpor
       recordLaps: recording,
       recordConditions: recording,
       yellow,
-      classPosition,
+      classPosition: lapClassPosition,
       conditions: () => ({
         airTemp: snap.session.airTemp,
         trackTemp: snap.session.trackTemp,
@@ -570,11 +590,15 @@ function buildDriverGaps(): DirectorDriverGaps | null {
   return focus === null || !neighbors ? null : { carIdx: focus, ...neighbors }
 }
 
-// The live order is used while the race runs. Before the start and after the
-// chequered flag the sim's positions are right (finish order, cool-down lap).
+// The live order is used until the race result is there. Before the start the sim's positions are right.
+// Sims with a finish status per car (LMU) also have the right positions from the chequered flag on.
 function useLiveOrder(snap: SimSnapshot): boolean {
-  const { state } = snap.session
-  return isRaceSession(snap) && (state === undefined || state === 'racing')
+  const { state, sessionTimeSec } = snap.session
+  if (!isRaceSession(snap)) return false
+  if (state === undefined || state === 'racing') return true
+  if (snap.cars.some((car) => car.finished !== undefined)) return false
+  if (state === 'checkered') return true
+  return state === 'cooldown' && cooldownSinceSec !== null && sessionTimeSec - cooldownSinceSec < OFFICIAL_RESULT_DELAY_SEC
 }
 
 // Overall and class position per car from the live race order.
@@ -722,6 +746,7 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
         stintLaps: stintLaps(car.carIdx, row.lapsCompleted),
         ...stints.summary(car.carIdx, snap.session.sessionTimeSec),
         status: !car.isLive || car.surface === null ? 'out' : inPit(car) ? 'pit' : 'running',
+        finished: isRace && (car.finished ?? finish.get(car.carIdx) !== null),
         pitStops: car.pitStops ?? pitStopsByCarIdx.get(car.carIdx) ?? 0,
         lastStallSec: pitStall.get(car.carIdx),
         incident: incidents.get(car.carIdx),

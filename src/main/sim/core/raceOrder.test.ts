@@ -94,6 +94,41 @@ describe('LiveRaceOrder', () => {
     expect(order.get()).toEqual([1, 2])
   })
 
+  describe('after the chequered flag', () => {
+    const entry = (carIdx: number, officialPosition: number, distance: number, laps?: number, sequence = 0) => ({
+      carIdx,
+      officialPosition,
+      distance,
+      finish: laps === undefined ? null : { laps, sequence }
+    })
+    const orderOf = (...updates: ReturnType<typeof entry>[][]) => {
+      const order = new LiveRaceOrder(new TimingLoops())
+      for (const cars of updates) order.update(cars)
+      return order.get()
+    }
+
+    it('takes a pass at the line, also one closer than the overtake limit', () => {
+      const before = [entry(1, 1, 34.9995), entry(2, 2, 34.9994)]
+      expect(orderOf(before, [entry(1, 1, 34.9999), entry(2, 2, 35.0001, 35)])).toEqual([2, 1])
+      expect(orderOf(before, [entry(1, 1, 35.0001, 35, 1), entry(2, 2, 35.0002, 35, 0)])).toEqual([2, 1])
+    })
+
+    it('ignores the cool-down lap', () => {
+      const finished = [entry(1, 1, 35.01, 35, 0), entry(2, 2, 35.0, 35, 1)]
+      expect(orderOf(finished, [entry(1, 1, 35.2, 35, 0), entry(2, 2, 35.6, 35, 1)])).toEqual([1, 2])
+    })
+
+    it('keeps a finished lapped car behind cars still on their last lap', () => {
+      const cars = [entry(1, 1, 35.1, 35, 0), entry(2, 2, 34.8), entry(3, 3, 34.0, 34, 1)]
+      expect(orderOf(cars, [entry(1, 1, 35.4, 35, 0), entry(2, 2, 34.9), entry(3, 3, 34.95, 34, 1)])).toEqual([1, 2, 3])
+    })
+
+    it('puts a car that stops on the last lap behind the finished cars with more laps', () => {
+      const cars = [entry(1, 1, 34.5), entry(2, 2, 34.4), entry(3, 3, 33.4)]
+      expect(orderOf(cars, [entry(1, 1, 34.6), entry(2, 2, 35, 35, 0), entry(3, 3, 34, 34, 1)])).toEqual([2, 1, 3])
+    })
+  })
+
   it('starts with the official order', () => {
     const timing = new TimingLoops()
     const order = new LiveRaceOrder(timing)

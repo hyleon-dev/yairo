@@ -119,7 +119,15 @@ function renderGraphic(
         (carIdx): carIdx is number => carIdx !== undefined && carIdx !== null && carIdx >= 0
       )
       const ghost = settings?.pitWindow.ghostOnMap ? frame.pitWindow : null
-      return <TrackMapGraphic frame={frame} trackShape={trackShape} highlighted={highlighted} ghost={ghost ?? null} />
+      return (
+        <TrackMapGraphic
+          frame={frame}
+          trackShape={trackShape}
+          highlighted={highlighted}
+          ghost={ghost ?? null}
+          directionArrows={settings?.trackMap.directionArrows ?? true}
+        />
+      )
     }
     case 'intro':
       return frame && frame.session.trackName ? <IntroGraphic frame={frame} /> : null

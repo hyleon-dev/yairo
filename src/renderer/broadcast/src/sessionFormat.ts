@@ -5,9 +5,13 @@ import { clamp01 } from '../../../shared/utils'
 
 const m = messages.broadcast
 
+export function isQualifying(type: string): boolean {
+  return type.toLowerCase().includes('qualif')
+}
+
 export function sessionLabel(type: string): string {
   const lower = type.toLowerCase()
-  if (lower.includes('qualif')) return m.towerSession.qualify
+  if (isQualifying(type)) return m.towerSession.qualify
   if (lower.includes('race')) return m.towerSession.race
   if (lower.includes('warm')) return m.towerSession.warmup
   return m.towerSession.practice

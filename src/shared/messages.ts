@@ -594,6 +594,9 @@ export const messages = {
     pitWindowBase: (sec: number, learned: boolean) => `Based on ${sec.toFixed(1)} s (${learned ? 'learned' : 'manual'})`,
     pitWindowNoCar: 'No car. Pick one or mark a favorite.',
     pitWindowNoData: 'No prediction: needs a race under green, a lap of the car and a pit loss for its class.',
+    trackMapHeading: 'Track map',
+    trackMapHint: 'The checkered line on the "Track Map" graphic is start/finish. In LMU it appears once a car is on track.',
+    trackMapArrows: 'Arrows for the driving direction',
     onboardHeading: 'Onboard',
     onboardHint:
       'Gear, speed and rpm bar of the camera car for the "Onboard" graphic. Throttle and brake only for ' +
@@ -793,6 +796,7 @@ export const messages = {
     colPos: 'Pos',
     colDriver: 'Driver',
     colTeam: 'Team',
+    colCar: 'Car',
     colLaps: 'Laps',
     colGap: 'Gap',
     colBest: 'Best lap',
@@ -822,6 +826,7 @@ export const messages = {
     towerLeader: 'Leader',
     towerPit: 'Pit',
     towerOut: 'Out',
+    towerCarFinished: 'Finished',
     towerLap: (lap: number, total: number | null) => (total ? `Lap ${lap} / ${total}` : `Lap ${lap}`),
     towerSession: { practice: 'Practice', qualify: 'Qualifying', race: 'Race', warmup: 'Warmup' },
     cameraTitle: 'On camera',

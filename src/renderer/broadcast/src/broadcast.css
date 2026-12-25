@@ -355,8 +355,12 @@ body {
 
 .bc-tower-flag-checkered {
   background: repeating-conic-gradient(#fff 0 25%, #000 0 50%) 0 0 / 12px 12px;
-  color: var(--bc-bg);
-  text-shadow: 0 0 4px #fff, 0 0 4px #fff;
+}
+
+.bc-tower-flag-checkered .bc-tower-flag-text {
+  display: inline-block;
+  padding: 0 16px;
+  background: var(--bc-bg);
 }
 
 .bc-tower-mode {
@@ -586,6 +590,14 @@ body {
 
 .bc-tower-value .bc-value-in {
   display: inline-block;
+}
+
+/* As wide as the "Out" badge. 7 x 4 squares, same size as in the header flag. */
+.bc-tower-finished {
+  width: 42px;
+  height: 24px;
+  vertical-align: middle;
+  background: repeating-conic-gradient(#fff 0 25%, #000 0 50%) 0 0 / 12px 12px;
 }
 
 .bc-tower-sub {
@@ -1335,6 +1347,31 @@ body {
 .bc-map-outline {
   stroke: var(--bc-text);
   stroke-width: calc(12 * var(--bc-map-stroke-scale, 1));
+}
+
+.bc-map-start-back {
+  fill: var(--bc-bg);
+}
+
+.bc-map-start-fields {
+  fill: var(--bc-text);
+}
+
+.bc-map-direction-back,
+.bc-map-direction {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bc-map-direction-back {
+  stroke: var(--bc-bg);
+  stroke-width: 22;
+}
+
+.bc-map-direction {
+  stroke: var(--bc-text);
+  stroke-width: 10;
 }
 
 /* Frames come at 10 Hz, the transition smooths the moves in between. */

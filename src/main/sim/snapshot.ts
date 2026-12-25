@@ -135,6 +135,8 @@ export interface SimCar {
   // Undefined if the sim doesn't provide them.
   pitStops?: number
   penalties?: number
+  // Took the chequered flag. Undefined if the sim does not say (iRacing).
+  finished?: boolean
   official?: SimOfficialResult
 }
 
