@@ -16,13 +16,13 @@ interface ObsControlsProps {
 }
 
 // Choice with "off", the button scenes first. Keeps a saved name that OBS does not list right now.
-function sceneOptions(names: string[], selected: string, first: string[] = []): DropdownOption[] {
+function sceneOptions(names: string[], selected: string, first: string[] = [], emptyLabel: string = m.obsNone): DropdownOption[] {
   const list = selected && !names.includes(selected) ? [...names, selected] : names
   const option = (name: string): DropdownOption => ({ value: name, label: name })
   const rest = list.filter((name) => !first.includes(name))
-  if (first.length === 0 || rest.length === 0) return [{ value: '', label: m.obsNone }, ...list.map(option)]
+  if (first.length === 0 || rest.length === 0) return [{ value: '', label: emptyLabel }, ...list.map(option)]
   return [
-    { value: '', label: m.obsNone },
+    { value: '', label: emptyLabel },
     ...first.map(option),
     { value: '\n', label: '──────────', disabled: true },
     ...rest.map(option)
@@ -178,6 +178,24 @@ export function ObsControls({ status, settings, onChange }: ObsControlsProps) {
           onChange={(obsReplayTransition) => onChange({ obsReplayTransition })}
         />
       </Field>
+      <Field label={m.obsDrivingScene}>
+        <Dropdown
+          ariaLabel={m.obsDrivingScene}
+          value={settings.obsDrivingScene}
+          options={sceneOptions(status.scenes, settings.obsDrivingScene, first)}
+          onChange={(obsDrivingScene) => onChange({ obsDrivingScene })}
+        />
+      </Field>
+      {settings.obsDrivingScene && (
+        <Field label={m.obsAfterDrivingScene}>
+          <Dropdown
+            ariaLabel={m.obsAfterDrivingScene}
+            value={settings.obsAfterDrivingScene}
+            options={sceneOptions(status.scenes, settings.obsAfterDrivingScene, first, m.obsPreviousScene)}
+            onChange={(obsAfterDrivingScene) => onChange({ obsAfterDrivingScene })}
+          />
+        </Field>
+      )}
       <Field label={m.obsResultScene}>
         <Dropdown
           ariaLabel={m.obsResultScene}

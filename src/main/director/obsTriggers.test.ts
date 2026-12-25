@@ -10,7 +10,7 @@ const settings: DirectorSettings['obs'] = {
 }
 
 function input(extra: Partial<ObsTriggerInput>): ObsTriggerInput {
-  return { sessionKey: 's1', isReplay: false, finished: false, nowMs: 0, currentScene: 'Race', ...extra }
+  return { sessionKey: 's1', isReplay: false, isDriving: false, finished: false, nowMs: 0, currentScene: 'Race', ...extra }
 }
 
 describe('ObsTriggers', () => {
@@ -36,6 +36,75 @@ describe('ObsTriggers', () => {
     const offline = new ObsTriggers()
     offline.update(input({ currentScene: null }), settings)
     expect(offline.update(input({ isReplay: true, currentScene: null }), settings)).toEqual([])
+  })
+
+  describe('driving scene', () => {
+    const driving = { ...settings, obsDrivingScene: 'Driving' }
+    const scene = (name: string, transition: string | null = null) => [{ type: 'scene', scene: name, transition }]
+
+    it('switches when the stint starts and back to the previous scene afterwards', () => {
+      const triggers = new ObsTriggers()
+      expect(triggers.update(input({}), driving)).toEqual([])
+      expect(triggers.update(input({ isDriving: true }), driving)).toEqual(scene('Driving'))
+      expect(triggers.update(input({ isDriving: true, currentScene: 'Driving' }), driving)).toEqual([])
+      expect(triggers.update(input({ currentScene: 'Driving' }), driving)).toEqual(scene('Race'))
+      expect(triggers.update(input({}), driving)).toEqual([])
+    })
+
+    it('switches to the scene after the stint, also when the driving scene was already on air', () => {
+      const after = { ...driving, obsAfterDrivingScene: 'TV Director' }
+      const triggers = new ObsTriggers()
+      expect(triggers.update(input({ isDriving: true, currentScene: 'Driving' }), after)).toEqual([])
+      expect(triggers.update(input({ currentScene: 'Driving' }), after)).toEqual(scene('TV Director'))
+    })
+
+    it('keeps a scene switched by hand during the stint', () => {
+      const triggers = new ObsTriggers()
+      triggers.update(input({ isDriving: true }), driving)
+      triggers.update(input({ isDriving: true, currentScene: 'Driving' }), driving)
+      expect(triggers.update(input({ isDriving: true, currentScene: 'Break' }), driving)).toEqual([])
+      expect(triggers.update(input({ currentScene: 'Break' }), { ...driving, obsAfterDrivingScene: 'TV Director' })).toEqual([])
+    })
+
+    it('does nothing without a driving scene', () => {
+      const after = { ...settings, obsAfterDrivingScene: 'TV Director' }
+      const triggers = new ObsTriggers()
+      expect(triggers.update(input({ isDriving: true }), after)).toEqual([])
+      expect(triggers.update(input({}), after)).toEqual([])
+    })
+
+    it('catches up when OBS connects during or after the stint', () => {
+      const triggers = new ObsTriggers()
+      expect(triggers.update(input({ isDriving: true, currentScene: null }), driving)).toEqual([])
+      expect(triggers.update(input({ isDriving: true }), driving)).toEqual(scene('Driving'))
+      expect(triggers.update(input({ currentScene: null }), driving)).toEqual([])
+      expect(triggers.update(input({ currentScene: 'Driving' }), driving)).toEqual(scene('Race'))
+    })
+
+    it('goes back to the scene before the replay when the stint starts out of a replay', () => {
+      const triggers = new ObsTriggers()
+      triggers.update(input({ isReplay: true }), driving)
+      triggers.update(input({ isReplay: true, currentScene: 'Replay' }), driving)
+      expect(triggers.update(input({ isReplay: true, isDriving: true, currentScene: 'Replay' }), driving)).toEqual(scene('Driving'))
+      expect(triggers.update(input({ currentScene: 'Driving' }), driving)).toEqual(scene('Race'))
+    })
+
+    it('knows a requested scene before OBS reports it', () => {
+      const triggers = new ObsTriggers()
+      triggers.update(input({ isReplay: true }), driving)
+      triggers.update(input({ isReplay: true, currentScene: 'Replay' }), driving)
+      expect(triggers.update(input({ currentScene: 'Replay' }), driving)).toEqual(scene('Race', 'Stinger'))
+      expect(triggers.update(input({ isDriving: true, currentScene: 'Replay' }), driving)).toEqual(scene('Driving'))
+      expect(triggers.update(input({ currentScene: 'Driving' }), driving)).toEqual(scene('Race'))
+    })
+
+    it('returns from a replay started right after the stint to the scene after the stint', () => {
+      const triggers = new ObsTriggers()
+      triggers.update(input({ isDriving: true }), driving)
+      triggers.update(input({ isDriving: true, currentScene: 'Driving' }), driving)
+      expect(triggers.update(input({ isReplay: true, currentScene: 'Driving' }), driving)).toEqual(scene('Replay', 'Stinger'))
+      expect(triggers.update(input({ currentScene: 'Replay' }), driving)).toEqual(scene('Race', 'Stinger'))
+    })
   })
 
   it('switches to the result scene once, after the delay', () => {

@@ -365,7 +365,7 @@ A director preset holds:
 - the axis of the position chart (laps or race time)
 - the race clock settings and the time zone correction per track
 - car and helmet image on/off per graphic
-- the OBS scenes (button scenes, replay scene, transition, result scene and its mode). The OBS connection itself belongs to this PC and is not in the preset.
+- the OBS scenes (button scenes, replay scene, transition, scenes for and after your stint, result scene and its mode). The OBS connection itself belongs to this PC and is not in the preset.
 - favorite settings (with camera return and driver gaps follow the favorite), the EFF column of the rivals and all event settings
 - the drivers entered by hand per car number
 - the class order and class names
@@ -405,6 +405,7 @@ In the **OBS** panel of the director window:
 - **Scenes**: OBS scenes as buttons, the scene on air is marked. LIVE and REC show when OBS streams or records. With **Choose buttons …** you tick the scenes you want as buttons (e.g. only your `[S]` scenes, without nested sources). Ticked scenes also come first in the scene lists below. **Show all** goes back to all scenes.
 - **Replay scene**: while a replay runs in the sim (from the event log, a mark or the sim itself), the director switches to this scene and back to the previous one afterwards. If you switch OBS yourself during the replay, the director leaves it there.
 - **Transition to and from the replay**, e.g. a stinger: used for these two switches only, afterwards OBS has its previous transition again.
+- **Scene while you drive**: when you get into your car, the director switches to this scene. When you get out, it switches to the **Scene after your stint**, or without one back to the previous scene. If you switch OBS yourself during the stint, the director leaves it there. Every time you leave the car counts, also a visit to the garage. Off by default.
 - **Result scene after the flag**: some seconds after the chequered flag (default 10) the director switches to it (**Auto**), or the button lights up in the panel and in the top bar (**Suggest**, default), or nothing happens (**Off**). Once per session.
 
 Scene choices are saved in the director preset. Scene buttons can also go on a Stream Deck, see `POST /obs/scene/<name>` below.
@@ -509,7 +510,7 @@ More tips for these races:
 
 - **Two director presets**, e.g. "Spectating" and "Driving": each one saves which graphics are on air and if the overlays are hidden, so one preset switch changes both. Finish the setup first and then duplicate the preset, because later changes (e.g. driver names or the pit loss) only go into the active one. A preset switch does not delete collected data.
 - **Show your viewers your own overlays while you drive.** Add the normal overlays to OBS as browser sources too (`http://127.0.0.1:4380/overlays/<id>`). During your stint the viewers then see what you see as the driver, and between your stints the TV director graphics make the broadcast better. **Hide overlays** only hides the windows on your screen, not these browser sources. There are two ways to switch in OBS:
-  - **Two scenes**, e.g. "Driving" with the normal overlays and "TV Director" with the director graphics. Change the scene at each driver change. The scene buttons in the [OBS panel](#obs-control) and the Stream Deck can do this.
+  - **Two scenes**, e.g. "Driving" with the normal overlays and "TV Director" with the director graphics. The director changes the scene for you: pick them as **Scene while you drive** and **Scene after your stint** in the [OBS panel](#obs-control). The scene buttons there and the Stream Deck also work. With two director presets, pick the same scenes in both.
   - **One scene with two groups**: select the browser sources in OBS, right-click → **Group Selected Items**. Make one group for the TV director graphics and one for the normal overlays, then show one and hide the other with the eye icon.
 - **Let the banner run by itself** while you drive: set the important event types to **Auto**, because nobody clicks **Show** then.
 - **Mark your car as favorite**: Team Car, Stint History, Pit Window and Rivals then follow it, and its events can always go into the banner.

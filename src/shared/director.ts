@@ -383,6 +383,10 @@ export interface DirectorSettings {
     obsReplayScene: string
     // Transition to and from the replay scene, e.g. a stinger. Empty = the current one.
     obsReplayTransition: string
+    // On air while the user drives.
+    obsDrivingScene: string
+    // After the stint. Empty = back to the scene before the stint.
+    obsAfterDrivingScene: string
     obsResultScene: string
     obsResultDelaySec: number
     obsResultMode: EventMode
@@ -511,7 +515,16 @@ export const DEFAULT_DIRECTOR_SETTINGS: DirectorSettings = {
   rivals: { effectiveGap: false },
   clock: { clockRace: true, clockTimeOfDay: true, clockSunTimes: false, clockHoursFrom: 3 },
   images: Object.fromEntries(IMAGE_GRAPHICS.flatMap((id) => Object.values(imageKeys(id)).map((key) => [key, true]))),
-  obs: { obsReplayScene: '', obsReplayTransition: '', obsResultScene: '', obsResultDelaySec: 10, obsResultMode: 'suggest', obsButtonScenes: '' },
+  obs: {
+    obsReplayScene: '',
+    obsReplayTransition: '',
+    obsDrivingScene: '',
+    obsAfterDrivingScene: '',
+    obsResultScene: '',
+    obsResultDelaySec: 10,
+    obsResultMode: 'suggest',
+    obsButtonScenes: ''
+  },
   events: {
     fastestLap: 'suggest',
     overtake: 'suggest',

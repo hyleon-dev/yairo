@@ -33,6 +33,8 @@ export class ObsService {
     recording: false,
     resultSuggested: false
   }
+  // Automatic switches run one after the other, so the last one wins.
+  private switching: Promise<void> = Promise.resolve()
   private restoreTransition: string | null = null
   private restoreTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -70,6 +72,7 @@ export class ObsService {
       {
         sessionKey: session.sessionKey,
         isReplay: frame.isReplay,
+        isDriving: frame.isDriving,
         finished: session.isRace && (session.state === 'checkered' || session.state === 'cooldown'),
         nowMs: Date.now(),
         currentScene: this.status.state === 'connected' ? this.status.currentScene : null
@@ -113,7 +116,8 @@ export class ObsService {
     for (const action of actions) {
       if (action.type === 'suggestResult') this.update({ resultSuggested: action.on })
       else
-        void this.setScene(action.scene, action.transition).then((error) => {
+        this.switching = this.switching.then(async () => {
+          const error = await this.setScene(action.scene, action.transition)
           if (error) console.warn(`[obs] ${error}`)
         })
     }

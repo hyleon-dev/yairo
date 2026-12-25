@@ -477,7 +477,8 @@ export const messages = {
       'Switches OBS scenes over obs-websocket (built into OBS 28 and newer: Tools, WebSocket Server Settings). ' +
       'Connected while the director runs. Click a scene to put it on air. While a replay runs in the sim, the ' +
       'director switches to the replay scene and back afterwards, with the chosen transition (e.g. a stinger). If ' +
-      'you switch OBS yourself during the replay, it stays there. "Choose buttons" sets which scenes show as buttons. After the chequered flag it switches to the ' +
+      'you switch OBS yourself during the replay, it stays there. The driving scene works the same way while you drive ' +
+      'yourself. "Choose buttons" sets which scenes show as buttons. After the chequered flag it switches to the ' +
       'result scene (Auto) or lights up its button (Suggest). Scenes are saved in the director preset, the ' +
       'connection on this PC, the password encrypted.',
     obsStates: { off: 'Off', connecting: 'Connecting…', connected: 'Connected', error: 'Not connected' },
@@ -491,6 +492,9 @@ export const messages = {
     obsNone: '(off)',
     obsReplayScene: 'Replay scene',
     obsReplayTransition: 'Transition to and from the replay',
+    obsDrivingScene: 'Scene while you drive',
+    obsAfterDrivingScene: 'Scene after your stint',
+    obsPreviousScene: '(previous scene)',
     obsResultScene: 'Result scene after the flag',
     obsResultMode: 'Result scene',
     obsResultDelay: 'Seconds after the flag',
