@@ -5,12 +5,13 @@ export type PitPredictionCar = Pick<
   'carIdx' | 'classId' | 'classPosition' | 'gapToClassLeaderSec' | 'lapsDownToLeader' | 'status'
 >
 
-// Seconds behind the class leader, lapped cars count a reference lap per lap. null if unknown.
+// Seconds behind the class leader. The measured gap has whole laps in it, the sim's own gap may not.
+// Then a reference lap per lap is the minimum. null if unknown.
 function raceTime(car: PitPredictionCar, refLapSec: number): number | null {
   if (car.status === 'out' || car.classPosition <= 0) return null
   if (car.classPosition === 1) return 0
   if (car.gapToClassLeaderSec === null) return null
-  return car.gapToClassLeaderSec + car.lapsDownToLeader * refLapSec
+  return Math.max(car.gapToClassLeaderSec, car.lapsDownToLeader * refLapSec)
 }
 
 // Where the car would rejoin in its class after a stop now. Cars in the pits count with their current time.

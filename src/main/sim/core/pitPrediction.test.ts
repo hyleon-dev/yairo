@@ -21,8 +21,12 @@ describe('predictPitWindow', () => {
     expect(result).toMatchObject({ classPosition: 1, ahead: null, behind: { carIdx: 2 } })
   })
 
-  it('counts lapped cars with a lap time per lap', () => {
-    // Car 6 is a lap down with 10 s: 110 s behind the leader.
+  it('does not add the laps again to a measured gap', () => {
+    const cars = [...field, car(6, 6, 104, { lapsDownToLeader: 1 })]
+    expect(predictPitWindow(cars, 5, 30, 90)?.behind?.gapSec).toBeCloseTo(24)
+  })
+
+  it('counts at least a lap time per lap for a gap without the laps', () => {
     const cars = [...field, car(6, 6, 10, { lapsDownToLeader: 1 })]
     expect(predictPitWindow(cars, 5, 70, 100)).toMatchObject({ classPosition: 6, ahead: { carIdx: 6 }, behind: null })
   })

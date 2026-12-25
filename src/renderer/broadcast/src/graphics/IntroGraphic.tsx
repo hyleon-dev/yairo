@@ -9,17 +9,18 @@ const m = messages.broadcast
 export function IntroGraphic({ frame }: { frame: DirectorFrame }) {
   const { session, classes } = frame
   const weather = session.weather
+  const durationSec = session.timeTotalSec ?? session.timeRemainSec
   const facts: [string, string][] = []
-  if (session.trackLengthKm) facts.push([m.introLength, `${session.trackLengthKm.toFixed(2)} KM`])
+  if (session.trackLengthKm) facts.push([m.introLength, `${session.trackLengthKm.toFixed(2)} km`])
   if (session.turns) facts.push([m.introTurns, String(session.turns)])
   if (session.isRace && session.lapsTotal) facts.push([m.introLaps, String(session.lapsTotal)])
-  else if (session.timeRemainSec !== null && session.timeRemainSec > 0) facts.push([m.introDuration, formatClock(session.timeRemainSec)])
+  else if (durationSec !== null && durationSec > 0) facts.push([m.introDuration, formatClock(durationSec)])
   facts.push([m.introAir, temperature(session.airTemp, session.tempUnit)])
   facts.push([m.introTrack, temperature(session.trackTemp, session.tempUnit)])
   if (weather?.skies) facts.push([m.introSkies, m.skies[weather.skies]])
   if (weather && weather.rain > 0) facts.push([m.introRain, `${Math.round(weather.rain * 100)}%`])
   if (weather && weather.trackWetness > 1) facts.push([m.introSurface, m.wetness[weather.trackWetness] ?? ''])
-  if (weather) facts.push([m.introWind, `${Math.round(weather.windKph)} KM/H`])
+  if (weather) facts.push([m.introWind, `${Math.round(weather.windKph)} km/h`])
 
   return (
     <div className="bc-intro">

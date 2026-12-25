@@ -68,7 +68,7 @@ describe('PitLossLearner', () => {
     expect(learner.get(7).samples).toBe(0)
   })
 
-  it('takes the median and drops a stop with repairs', () => {
+  it('drops a stop with repairs', () => {
     const timing = new TimingLoops()
     const learner = new PitLossLearner(timing)
     const car = new Car()
@@ -79,14 +79,21 @@ describe('PitLossLearner', () => {
     run(car, 12 * LAP_SEC, learner, timing)
     const info = learner.get(7)
     expect(info.samples).toBe(3)
-    expect(info.lossSec).toBeCloseTo(35, 0)
+    expect(info.lossSec).toBeCloseTo(33, 0)
+  })
+
+  // Real GT3 stops in LMU, all cars came in together. The next car alone in the pits lost 75 s.
+  it('is not raised by cars that wait in a full pit lane', () => {
+    const learner = new PitLossLearner(new TimingLoops())
+    learner.importState([[6, [68.8, 69.9, 80.9, 73.4, 74.5, 77.4, 86.4, 94.4, 91, 71.7]]])
+    expect(learner.get(6).lossSec).toBe(71.7)
   })
 
   it('keeps the samples through export and import', () => {
     const timing = new TimingLoops()
     const learner = new PitLossLearner(timing)
     learner.importState([[7, [30, 34, 32]]])
-    expect(learner.get(7)).toEqual({ lossSec: 32, samples: 3 })
+    expect(learner.get(7)).toEqual({ lossSec: 30, samples: 3 })
     expect(learner.exportState()).toEqual([[7, [30, 34, 32]]])
   })
 })

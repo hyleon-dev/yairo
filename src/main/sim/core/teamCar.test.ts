@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DirectorBattle, DirectorCarStints, DirectorStint } from '../../../shared/director'
-import { pitInLaps, rivalEntry, teamDrivers } from './teamCar'
+import { pitInLaps, raceLapsLeft, rivalEntry, teamDrivers } from './teamCar'
 
 function stint(laps: number, driverId: number, driverName: string, end: boolean, incomplete = false): DirectorStint {
   return {
@@ -41,6 +41,24 @@ describe('pitInLaps', () => {
 
   it('ignores stints seen only in part and needs one full stint', () => {
     expect(pitInLaps(carStints([stint(8, 1, 'Anna Berg', true, true), stint(3, 2, 'Ben Kurz', false)]), 3)).toBeNull()
+  })
+})
+
+describe('raceLapsLeft', () => {
+  const car = { lapsCompleted: 10, avgLapTime: 100 }
+
+  it('counts the lap after the time is up', () => {
+    expect(raceLapsLeft(null, 850, car)).toBe(10)
+    expect(raceLapsLeft(null, 0, car)).toBe(1)
+  })
+
+  it('takes the limit that ends the race first', () => {
+    expect(raceLapsLeft(15, 3600, car)).toBe(5)
+  })
+
+  it('does not know the end without a limit or a lap time', () => {
+    expect(raceLapsLeft(null, null, car)).toBeNull()
+    expect(raceLapsLeft(null, 850, { ...car, avgLapTime: -1 })).toBeNull()
   })
 })
 

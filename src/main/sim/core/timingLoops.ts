@@ -16,6 +16,8 @@ interface CarTrack {
   timeSec: number
   // Absolute sector index (lap * sectors + sector) -> session time of the crossing.
   crossings: Map<number, number>
+  // Line where the car took the chequered flag. Its gaps stay as they were there.
+  finishLine?: number
 }
 
 // More than this in one tick is a jump (tow, reset, replay seek), not driving.
@@ -93,16 +95,30 @@ export class TimingLoops {
   }
 
   // Seconds car `behind` is behind car `ahead`, measured at the last line `behind` crossed.
+  // Grows while `behind` stands still, from the time `ahead` crossed the next line.
   // Includes whole laps if `behind` is lapped. null if one of the crossings is unknown.
   gap(behindIdx: number, aheadIdx: number): number | null {
     const behind = this.cars.get(behindIdx)
     const ahead = this.cars.get(aheadIdx)
     if (!behind || !ahead) return null
-    const index = Math.floor(behind.progress * this.sectors)
-    const behindTime = behind.crossings.get(index)
-    const aheadTime = ahead.crossings.get(index)
-    if (behindTime === undefined || aheadTime === undefined) return null
-    return behindTime - aheadTime
+    const gapAt = (line: number): number | null => {
+      const behindTime = behind.crossings.get(line)
+      const aheadTime = ahead.crossings.get(line)
+      return behindTime === undefined || aheadTime === undefined ? null : behindTime - aheadTime
+    }
+    const finalGap = behind.finishLine === undefined ? null : gapAt(behind.finishLine)
+    if (finalGap !== null) return finalGap
+
+    const line = Math.floor(behind.progress * this.sectors)
+    const measured = gapAt(line)
+    const aheadAtNextLine = ahead.crossings.get(line + 1)
+    if (measured === null || aheadAtNextLine === undefined) return measured
+    return Math.max(measured, this.lastTimeSec - aheadAtNextLine)
+  }
+
+  setFinish(carIdx: number, laps: number): void {
+    const track = this.cars.get(carIdx)
+    if (track) track.finishLine = laps * this.sectors
   }
 
   // Seconds car `carIdx` leads `otherIdx`. Negative = behind. Measured at the last line both

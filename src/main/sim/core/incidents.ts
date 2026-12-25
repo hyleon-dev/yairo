@@ -25,12 +25,15 @@ const STOPPED_WINDOW_SEC = 3
 const STOPPED_MAX_LAPS = 0.0005
 const OFF_TRACK_MIN_SEC = 1
 const COOLDOWN_SEC = 10
+// A car that brakes for the pit entry is slow just before it counts as in the pits.
+const SLOW_CONFIRM_SEC = 1
 
 interface CarState {
   lastLine: number | null
   // [time, progress], oldest first, for the stopped check.
   history: [number, number][]
   offTrackSince: number | null
+  slowSince: number | null
   incident: DirectorIncident | null
   cooldownUntil: number
 }
@@ -70,7 +73,7 @@ export class IncidentWatch {
     const { carIdx, classId, surface, inPits } = sample
     let car = this.cars.get(carIdx)
     if (!car) {
-      car = { lastLine: null, history: [], offTrackSince: null, incident: null, cooldownUntil: 0 }
+      car = { lastLine: null, history: [], offTrackSince: null, slowSince: null, incident: null, cooldownUntil: 0 }
       this.cars.set(carIdx, car)
     }
     const line = this.timing.lastLine(carIdx)
@@ -79,7 +82,10 @@ export class IncidentWatch {
       car.lastLine = line
       car.history = []
       car.offTrackSince = null
+      car.slowSince = null
       car.incident = null
+      // The car still accelerates after the pit exit.
+      if (inPits) car.cooldownUntil = timeSec + COOLDOWN_SEC
       return
     }
 
@@ -97,7 +103,10 @@ export class IncidentWatch {
     const offTrack = car.offTrackSince !== null && timeSec - car.offTrackSince >= OFF_TRACK_MIN_SEC
 
     if (!car.incident) {
-      if (timeSec < car.cooldownUntil || !(stopped || this.isSlow(timeSec, carIdx, classId, line, offTrack))) return
+      if (timeSec < car.cooldownUntil) return
+      if (this.isSlow(timeSec, carIdx, classId, line, offTrack)) car.slowSince ??= timeSec
+      const slow = car.slowSince !== null && timeSec - car.slowSince >= SLOW_CONFIRM_SEC
+      if (!stopped && !slow) return
     }
     // A car standing or spinning off the track is "off track", "stopped" is for cars on the track.
     car.incident = offTrack ? 'offTrack' : stopped ? 'stopped' : 'slow'
@@ -108,9 +117,10 @@ export class IncidentWatch {
     const duration = this.timing.sectorDuration(carIdx, line)
     if (duration === null) return
     const reference = this.reference(timeSec, carIdx, classId, line)
-    if (car.incident && reference !== null && duration < END_FACTOR * reference) {
+    if (reference !== null && duration < END_FACTOR * reference) {
+      if (car.incident) car.cooldownUntil = timeSec + COOLDOWN_SEC
       car.incident = null
-      car.cooldownUntil = timeSec + COOLDOWN_SEC
+      car.slowSince = null
     }
     const key = `${classId}:${line % this.timing.sectors}`
     const list = this.sectorTimes.get(key) ?? []

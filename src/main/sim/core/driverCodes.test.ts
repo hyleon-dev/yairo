@@ -34,4 +34,12 @@ describe('assignDriverCodes', () => {
     expect(codes.get(31)).toBe('HAM')
     expect(codes.get(30)).not.toBe('HAM')
   })
+
+  it('gives the same codes for another order of the cars', () => {
+    const ben = { carIdx: 41, name: 'Ben Hanley' }
+    const lorcan = { carIdx: 42, name: 'Lorcan Hanafin' }
+    const before = assignDriverCodes([ben, lorcan])
+    assignDriverCodes([])
+    expect(assignDriverCodes([lorcan, ben])).toEqual(before)
+  })
 })

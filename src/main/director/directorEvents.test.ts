@@ -146,6 +146,17 @@ describe('EventDetector', () => {
     expect(events[0].car?.carIdx).toBe(2)
   })
 
+  it('reports no leader change between cars in the pits, only the next one on track', () => {
+    const detector = new EventDetector()
+    const pit = { status: 'pit' } as const
+    detector.update(frame([car(1, 1, pit), car(2, 2, pit), car(3, 3)]))
+    expect(detector.update(frame([car(2, 1, pit), car(1, 2, pit), car(3, 3)], { timeSec: 101 }))).toEqual([])
+    const events = detector.update(frame([car(3, 1), car(2, 2, pit), car(1, 3, pit)], { timeSec: 102 }))
+    const leader = events.filter((event) => event.type === 'leader')
+    expect(leader).toHaveLength(1)
+    expect(leader[0]).toMatchObject({ car: { carIdx: 3 }, otherCar: { carIdx: 1 } })
+  })
+
   it('does not count a pit stop as an overtake', () => {
     const events = run(
       frame([car(1, 1), car(2, 2), car(3, 3)]),

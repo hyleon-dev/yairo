@@ -56,6 +56,8 @@ export interface LmuVehicleScoring {
   estimatedLapTime: number
   flag: number
   inGarageStall: boolean
+  // Overall grid place, 1-based, -1 if invalid.
+  qualification: number
   // Live, one higher than the header says: 2 entering, 4 stopped, 5 exiting.
   pitState: number
 }
@@ -166,6 +168,7 @@ function parseVehicle(buf: Buffer, idx: number): LmuVehicleScoring {
     estimatedLapTime: buf.readDoubleLE(b + v.mEstimatedLapTime),
     flag: buf.readUInt8(b + v.mFlag),
     inGarageStall: buf.readUInt8(b + v.mInGarageStall) !== 0,
+    qualification: buf.readInt32LE(b + v.mQualification),
     pitState: buf.readUInt8(b + v.mPitState)
   }
 }

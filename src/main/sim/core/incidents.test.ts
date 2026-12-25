@@ -85,10 +85,32 @@ describe('IncidentWatch', () => {
     const track = new Track(field())
     track.drive(40)
     track.cars[5].speed = () => 0
-    track.drive(2)
+    track.drive(2.8)
     expect(track.incident(5)).toBe('slow')
-    track.drive(2)
+    track.drive(1.2)
     expect(track.incident(5)).toBe('stopped')
+  })
+
+  it('reports nothing for a car that brakes for the pits and accelerates after them', () => {
+    const track = new Track(field())
+    track.drive(40)
+    const car = track.cars[4]
+    const seen: unknown[] = []
+    const drive = (seconds: number) => {
+      for (let i = 0; i < seconds * 5; i++) {
+        track.drive(0.2)
+        seen.push(track.incident(4))
+      }
+    }
+    car.speed = () => 0.3 / LAP_SEC
+    drive(2)
+    car.inPits = true
+    drive(20)
+    car.inPits = false
+    drive(3)
+    car.speed = undefined
+    drive(15)
+    expect(new Set(seen)).toEqual(new Set([null]))
   })
 
   it('reports off track only when the car is also slow', () => {

@@ -791,7 +791,7 @@ export const messages = {
     // Index = irsdk_TrackWetness.
     wetness: ['–', 'Dry', 'Mostly dry', 'Damp', 'Lightly wet', 'Wet', 'Very wet', 'Extremely wet'],
     classificationGrid: 'Starting grid',
-    classificationResult: 'Result',
+    classificationResult: 'result',
     classificationStandings: 'Standings',
     colPos: 'Pos',
     colDriver: 'Driver',

@@ -27,11 +27,11 @@ import {
   LMU_CAMERA_GROUPS,
   LmuFocusPoller,
   LmuGameState,
-  LmuNationalities,
   LmuPitMenu,
   LmuSessionWatcher,
   LmuStandings,
   LmuTrackShapeLoader,
+  LmuVehicles,
   toMapPoint
 } from './lmuRest'
 import { sleepSync } from '../../sleepSync'
@@ -44,6 +44,12 @@ const LMU_FRAME_MS = 10
 // IP_VehicleClass from the LMU header.
 const VEHICLE_CLASS_PACE_CAR = 8
 const VEHICLE_CLASS_UNKNOWN = 0xff
+
+// Before the player gets in the car, LMU still has the telemetry of the last session, with other cars per ID.
+const STALE_TELEMETRY_SEC = 5
+
+// Class by scoring name, for cars without telemetry.
+const CLASS_ID_BY_NAME: Record<string, number> = { Hyper: 0, LMP2_ELMS: 2, LMP2: 3, LMP3: 4, GTE: 5, GT3: 6 }
 
 // Class colors close to the WEC/ELMS liveries. LMU itself provides none.
 const CLASS_COLORS: Record<number, string> = {
@@ -86,7 +92,7 @@ const DRY_PATH_WETNESS = 0.02
 const WETNESS_LEVELS = 6
 const MPS_TO_KPH = 3.6
 
-export type NationalityLookup = Pick<LmuNationalities, 'lookup'>
+export type VehicleLookup = Pick<LmuVehicles, 'nationality' | 'carModel'>
 export type StandingsLookup = Pick<LmuStandings, 'carNumber' | 'teamName'>
 export type PitMenuState = Pick<LmuPitMenu, 'veTargetPct' | 'pitStopTimeSec'>
 export type GameStateInfo = Pick<LmuGameState, 'isReplay' | 'windMps'>
@@ -94,7 +100,7 @@ export type GameStateInfo = Pick<LmuGameState, 'isReplay' | 'windMps'>
 export interface LmuRestData {
   focusCarId: number
   cameraGroupId: number
-  nationalities: NationalityLookup
+  vehicles: VehicleLookup
   standings: StandingsLookup
   pitMenu: PitMenuState
   gameState: GameStateInfo
@@ -108,7 +114,7 @@ export class LmuSource implements SimSource {
   private readonly standings = new LmuStandings()
   private readonly gameState = new LmuGameState()
   private readonly pitMenu = new LmuPitMenu()
-  private readonly nationalities = new LmuNationalities()
+  private readonly vehicles = new LmuVehicles()
   private readonly trackShape = new LmuTrackShapeLoader()
   private readonly session = new LmuSessionWatcher()
   private readonly greenFlag = new GreenFlagTimer()
@@ -128,14 +134,14 @@ export class LmuSource implements SimSource {
       this.standings.start()
       this.gameState.start()
       this.pitMenu.start()
-      this.nationalities.start()
+      this.vehicles.start()
       this.session.start()
     } else {
       this.focus.stop()
       this.standings.stop()
       this.gameState.stop()
       this.pitMenu.stop()
-      this.nationalities.stop()
+      this.vehicles.stop()
       this.session.stop()
       void this.probeRest()
     }
@@ -175,7 +181,7 @@ export class LmuSource implements SimSource {
     this.standings.stop()
     this.gameState.stop()
     this.pitMenu.stop()
-    this.nationalities.stop()
+    this.vehicles.stop()
     this.session.stop()
     this.trackShape.reset()
     this.shm.close()
@@ -195,7 +201,7 @@ export class LmuSource implements SimSource {
     const rest: LmuRestData = {
       focusCarId: this.focus.focusCarId,
       cameraGroupId: this.focus.cameraGroupId,
-      nationalities: this.nationalities,
+      vehicles: this.vehicles,
       standings: this.standings,
       pitMenu: this.pitMenu,
       gameState: this.gameState
@@ -229,7 +235,9 @@ export class GreenFlagTimer {
 export function buildSnapshot(frame: LmuFrame, rest: LmuRestData, showGreen: boolean): SimSnapshot {
   const { focusCarId, pitMenu } = rest
   const { scoring, vehicles } = frame
-  const telemetryById = new Map(frame.telemetry.map((t) => [t.id, t]))
+  const telemetryById = new Map(
+    frame.telemetry.filter((t) => Math.abs(t.elapsedTime - scoring.currentET) < STALE_TELEMETRY_SEC).map((t) => [t.id, t])
+  )
   const own = vehicles.find((v) => v.isPlayer)
   const ownCarIdx = own?.id ?? -1
   const ownTelemetry = telemetryById.get(ownCarIdx)
@@ -433,10 +441,14 @@ function driverIdFromName(name: string): number {
   return -(Math.abs(hash) + 1)
 }
 
+function classIdOf(vehicle: LmuVehicleScoring, telemetry: LmuTelemetry | undefined): number {
+  return telemetry?.vehicleClass ?? CLASS_ID_BY_NAME[vehicle.vehicleClass] ?? VEHICLE_CLASS_UNKNOWN
+}
+
 function buildCars(
   frame: LmuFrame,
   telemetryById: Map<number, LmuTelemetry>,
-  rest: Pick<LmuRestData, 'nationalities' | 'standings'>
+  rest: Pick<LmuRestData, 'vehicles' | 'standings'>
 ): SimCar[] {
   const { scoring } = frame
 
@@ -444,9 +456,10 @@ function buildCars(
     .map((vehicle) => ({ vehicle, telemetry: telemetryById.get(vehicle.id) }))
     .filter(({ telemetry }) => telemetry?.vehicleClass !== VEHICLE_CLASS_PACE_CAR)
     // Class order of the standings follows the order of first appearance. Hypercar comes first.
-    .sort((a, b) => (a.telemetry?.vehicleClass ?? VEHICLE_CLASS_UNKNOWN) - (b.telemetry?.vehicleClass ?? VEHICLE_CLASS_UNKNOWN))
+    .sort((a, b) => classIdOf(a.vehicle, a.telemetry) - classIdOf(b.vehicle, b.telemetry))
     .map(({ vehicle, telemetry }) => {
-      const classId = telemetry?.vehicleClass ?? VEHICLE_CLASS_UNKNOWN
+      const classId = classIdOf(vehicle, telemetry)
+      const lapDist = extrapolatedLapDist(vehicle, telemetry, scoring.currentET)
       return {
         carIdx: vehicle.id,
         isLive: true,
@@ -456,7 +469,8 @@ function buildCars(
         teamName: rest.standings.teamName(vehicle.id) ?? '',
         carNumber: carNumber(vehicle, rest.standings),
         carId: -1,
-        carName: telemetry?.vehicleModel ?? '',
+        // Shared memory cuts the model at 30 characters.
+        carName: rest.vehicles.carModel(vehicle.vehFilename) || telemetry?.vehicleModel || '',
         classId,
         className: CLASS_DISPLAY_NAMES[vehicle.vehicleClass] ?? vehicle.vehicleClass,
         classColorHex: CLASS_COLORS[classId] ?? DEFAULT_CLASS_COLOR,
@@ -464,12 +478,14 @@ function buildCars(
         iRating: null,
         licString: null,
         licColorHex: null,
-        flagIsoCode: rest.nationalities.lookup(vehicle.vehFilename, vehicle.driverName, vehicle.isPlayer),
+        flagIsoCode: rest.vehicles.nationality(vehicle.vehFilename, vehicle.driverName, vehicle.isPlayer),
         incidentCount: -1,
         position: vehicle.place,
         lap: vehicle.totalLaps + 1,
         lapsCompleted: vehicle.totalLaps,
-        lapDistPct: wrapLapDistPct(extrapolatedLapDist(vehicle, telemetry, scoring.currentET), scoring.lapDist),
+        lapDistPct: wrapLapDistPct(lapDist, scoring.lapDist),
+        raceProgress: scoring.lapDist > 0 ? vehicle.totalLaps + lapDist / scoring.lapDist : undefined,
+        gridPosition: vehicle.qualification > 0 ? vehicle.qualification : undefined,
         onPitRoad: vehicle.inPits,
         tireCompound: telemetry?.frontTireCompoundIndex ?? -1,
         tireCompoundName: telemetry?.frontTireCompoundName || undefined,

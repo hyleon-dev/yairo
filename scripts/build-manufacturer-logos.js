@@ -17,7 +17,7 @@
 // Keys here are shared with src/main/manufacturerLogos.ts (CarScreenName keyword
 // matching). Both use the same canonical slug per manufacturer.
 //
-// Dallara, Duqueine, Oreca, RAY, Skip Barber, and Williams F1 are not in avto-dev's dataset. They
+// ADESS, Dallara, Duqueine, Glickenhaus, Isotta Fraschini, Oreca, RAY, Skip Barber, Vanwall, and Williams F1 are not in avto-dev's dataset. They
 // are niche racing constructors or spec-series brands, not retail car manufacturers. No
 // general-purpose logo library carries them. "generic_<sim>" is not a manufacturer either.
 // It is the placeholder badge per sim for unmatched cars, see manufacturerLogoKey()'s
@@ -40,7 +40,10 @@ const SLUG_OVERRIDES = {
 
 // Keys with no avto-dev equivalent, local-only (resources/manufacturer-logos/
 // or nothing), see header comment.
-const LOCAL_ONLY_KEYS = ['dallara', 'duqueine', 'oreca', 'ray', 'skip-barber', 'williams-f1', 'generic_iracing', 'generic_lmu']
+const LOCAL_ONLY_KEYS = [
+  'adess', 'dallara', 'duqueine', 'glickenhaus', 'isotta-fraschini', 'oreca', 'ray', 'skip-barber', 'vanwall', 'williams-f1',
+  'generic_iracing', 'generic_lmu'
+]
 
 // Our canonical keys. Must stay in sync with MANUFACTURER_KEYWORDS in
 // src/main/manufacturerLogos.ts. This also applies to LOCAL_ONLY_KEYS: "generic_<sim>"
@@ -49,7 +52,7 @@ const MANUFACTURER_KEYS = [
   'acura', 'alpine', 'aston-martin', 'audi', 'bmw', 'buick', 'cadillac', 'caterham',
   'chevrolet', 'corvette', 'ferrari', 'ford', 'genesis', 'ginetta', 'holden', 'honda', 'hyundai',
   'kia', 'lamborghini',
-  'ligier', 'lotus', 'mazda', 'mclaren', 'mercedes', 'nissan', 'peugeot', 'pontiac',
+  'lexus', 'ligier', 'lotus', 'mazda', 'mclaren', 'mercedes', 'nissan', 'peugeot', 'pontiac',
   'porsche', 'radical', 'ram', 'renault', 'riley', 'ruf', 'subaru', 'toyota',
   'volkswagen',
   ...LOCAL_ONLY_KEYS

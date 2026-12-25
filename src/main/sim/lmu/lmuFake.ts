@@ -3,7 +3,7 @@ import type { SimSnapshot, SimSource } from '../snapshot'
 import type { LmuFrame, LmuTelemetry, LmuVehicleScoring } from './lmuParse'
 import { buildTrackShape } from './lmuRest'
 import { sleepSync } from '../../sleepSync'
-import { buildSnapshot, GreenFlagTimer, type LmuRestData, type NationalityLookup, type StandingsLookup } from './lmuSource'
+import { buildSnapshot, GreenFlagTimer, type LmuRestData, type VehicleLookup, type StandingsLookup } from './lmuSource'
 
 // Simulated LMU race for local dev without LMU running ("npm run dev:mock").
 // Builds an LmuFrame and runs it through the real buildSnapshot(), so only shared
@@ -157,8 +157,9 @@ function createCars(): FakeCar[] {
   }))
 }
 
-const fakeNationalities = (cars: FakeCar[]): NationalityLookup => ({
-  lookup: (_vehFilename, driverName) => cars.find((c) => c.name === driverName)?.nationality.toLowerCase() ?? null
+const fakeVehicles = (cars: FakeCar[]): VehicleLookup => ({
+  nationality: (_vehFilename, driverName) => cars.find((c) => c.name === driverName)?.nationality.toLowerCase() ?? null,
+  carModel: () => undefined
 })
 
 const fakeStandings = (cars: FakeCar[]): StandingsLookup => ({
@@ -174,7 +175,7 @@ export class FakeLmuSource implements SimSource {
   private readonly rest: LmuRestData = {
     focusCarId: SPECTATING ? PLAYER_ID : -1,
     cameraGroupId: SPECTATING ? 4 : -1,
-    nationalities: fakeNationalities(this.cars),
+    vehicles: fakeVehicles(this.cars),
     standings: fakeStandings(this.cars),
     pitMenu: { veTargetPct: 100, pitStopTimeSec: 42.5 },
     gameState: { isReplay: false, windMps: 3 }
@@ -293,6 +294,7 @@ export class FakeLmuSource implements SimSource {
       estimatedLapTime: length / car.baseSpeed,
       flag: car.id === PLAYER_ID && flags.blue ? 6 : 0,
       inGarageStall: car.inGarage,
+      qualification: -1,
       pitState: 0
     }))
 

@@ -191,11 +191,12 @@ export class LmuGameState {
     if (this.busy) return
     this.busy = true
     try {
-      // Answers 503 outside a session.
-      const state = (await getJson('/rest/sessions/GetGameState')) as
-        | { isReplayActive?: unknown; closeestWeatherNode?: { WindSpeed?: unknown } }
-        | undefined
-      this.isReplay = typeof state?.isReplayActive === 'boolean' ? state.isReplayActive : undefined
+      // GetGameState answers 503 outside a session. Its isReplayActive stays false in a replay file.
+      const [replay, state] = await Promise.all([
+        getJson('/rest/replay/isActive'),
+        getJson('/rest/sessions/GetGameState') as Promise<{ closeestWeatherNode?: { WindSpeed?: unknown } } | undefined>
+      ])
+      this.isReplay = typeof replay === 'boolean' ? replay : undefined
       // Spelled "closeest" by LMU. WindSpeed is m/s: the weather REST shows 3 as "10.8 kph".
       const wind = state?.closeestWeatherNode?.WindSpeed
       this.windMps = typeof wind === 'number' ? wind : null
@@ -257,6 +258,8 @@ export class LmuPitMenu {
 
 interface RestVehicle {
   id?: string
+  // e.g. "WEC 2026, GT3, Ford Mustang LMGT3"
+  fullPathTree?: string
   drivers?: { name?: string; nationality?: string }[]
 }
 
@@ -264,10 +267,10 @@ function isoCode(nationality: unknown): string | null {
   return typeof nationality === 'string' && /^[A-Za-z]{2}$/.test(nationality) ? nationality.toLowerCase() : null
 }
 
-// Driver nationalities. Shared memory has none, but each installed vehicle lists its
-// real drivers. The player replaces one of them, so their own comes from the profile.
-// Lowercase ISO-2 codes, null if unknown (e.g. human drivers online).
-export class LmuNationalities {
+// Data of the installed vehicles: car model and the nationalities of the real drivers.
+// The player replaces one of them, so their own nationality comes from the profile.
+export class LmuVehicles {
+  private modelByVehicle = new Map<string, string>()
   private byVehicleDriver = new Map<string, string>()
   private player: string | null = null
   private loaded = false
@@ -284,7 +287,12 @@ export class LmuNationalities {
     this.timer = null
   }
 
-  lookup(vehFilename: string, driverName: string, isPlayer: boolean): string | null {
+  carModel(vehFilename: string): string | undefined {
+    return this.modelByVehicle.get(vehFilename)
+  }
+
+  // Lowercase ISO-2 code, null if unknown (e.g. human drivers online).
+  nationality(vehFilename: string, driverName: string, isPlayer: boolean): string | null {
     if (isPlayer) return this.player
     return this.byVehicleDriver.get(`${vehFilename}|${driverName}`) ?? null
   }
@@ -297,6 +305,8 @@ export class LmuNationalities {
     if (!Array.isArray(vehicles) || this.loaded) return
 
     for (const vehicle of vehicles as RestVehicle[]) {
+      const model = vehicle.fullPathTree?.split(', ').pop()
+      if (vehicle.id && model) this.modelByVehicle.set(vehicle.id, model)
       for (const driver of vehicle.drivers ?? []) {
         const code = isoCode(driver.nationality)
         if (vehicle.id && driver.name && code) this.byVehicleDriver.set(`${vehicle.id}|${driver.name}`, code)

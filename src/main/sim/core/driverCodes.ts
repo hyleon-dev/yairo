@@ -49,7 +49,8 @@ export function assignDriverCodes(requests: CodeRequest[]): Map<number, string> 
     }
   }
 
-  for (const request of pending) {
+  // By car, so the codes are the same again after a restart of the app.
+  for (const request of pending.sort((a, b) => a.carIdx - b.carIdx)) {
     const options = candidates(request.name)
     let code = options.find((option) => !used.has(option))
     for (let n = 2; !code; n++) {

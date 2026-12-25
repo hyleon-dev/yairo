@@ -8,6 +8,7 @@ import {
   isReplayJump,
   lapsToGo,
   officialGrid,
+  simGrid,
   updateDirectorTracking
 } from './director'
 
@@ -68,7 +69,7 @@ describe('director tracking export/import', () => {
   })
 
   it('keeps the green flag time through export and import', () => {
-    updateDirectorTracking(snap('green', 10, [car(0, '7', false)], 'parade'))
+    updateDirectorTracking(snap('green', 41, [car(0, '7', false)], 'parade'))
     updateDirectorTracking(snap('green', 42, [car(0, '7', false)]))
     const saved = exportDirectorTracking()!
     expect(saved.data.greenTimeSec).toBe(42)
@@ -175,6 +176,81 @@ describe('position history', () => {
 
   it.each(['racing', 'checkered'])('stores the position at the line in state %s', (state) => {
     expect(drive(`history-${state}`, state).sort()).toEqual(['0: lap 35 P2', '1: lap 35 P1'])
+  })
+})
+
+describe('LMU race', () => {
+  const at = (sessionKey: string, timeSec: number, distances: number[], extra: Partial<SimCar> = {}) => {
+    const cars = distances.map((distance, carIdx) => ({
+      ...car(carIdx, String(carIdx), false),
+      lapsCompleted: Math.floor(distance),
+      lapDistPct: distance % 1,
+      ...extra
+    }))
+    const tick = snap(sessionKey, timeSec, cars)
+    updateDirectorTracking(tick)
+    return buildDirectorFrame(tick)
+  }
+
+  // Car 0 is 0.05 laps ahead. Only its lap position is close to the one before the jump.
+  it('keeps the order after the session time jumped from the menu into the race', () => {
+    at('time-jump', 0, [0.73, 0.73])
+    const epoch = at('time-jump', 0.1, [0.73, 0.73]).trackingEpoch
+    let frame = at('time-jump', 228, [1.56, 1.51])
+    expect(frame.trackingEpoch).toBe(epoch + 1)
+    for (let i = 1; i <= 220; i++) {
+      frame = at('time-jump', 228 + i / 2, [1.56 + i * 0.005, 1.51 + i * 0.005])
+      expect(frame.cars.map((entry) => entry.carIdx)).toEqual([0, 1])
+    }
+  })
+
+  // Car 1 pulls away faster, then falls back beside car 0.
+  it('keeps the grid order when cars swap in the formation lap', () => {
+    const tick = (timeSec: number, distances: number[], state: string) => {
+      const cars = distances.map((lapDistPct, carIdx) => ({ ...car(carIdx, String(carIdx), false), position: carIdx + 1, lapDistPct }))
+      const frame = snap('formation', timeSec, cars, state)
+      updateDirectorTracking(frame)
+      return buildDirectorFrame(frame)
+    }
+    for (let i = 0; i < 100; i++) tick(i / 2, [0.82 + i * 0.001, 0.821 + i * 0.001], 'parade')
+    for (let i = 0; i < 20; i++) tick(50 + i / 2, [0.92 + i * 0.001, 0.92 + i * 0.001], 'parade')
+    const green = tick(60, [0.94, 0.94], 'racing')
+    expect(green.cars.map((entry) => entry.carIdx)).toEqual([0, 1])
+  })
+
+  it('shows no lap down while the lap counter is late at the line', () => {
+    const leader = { ...car(0, '7', false), lapsCompleted: 3, lapDistPct: 0.03, raceProgress: 3.03 }
+    const late = { ...car(1, '8', false), lapsCompleted: 2, lapDistPct: 0.001, raceProgress: 3.001 }
+    const tick = snap('late-counter', 100, [leader, late])
+    updateDirectorTracking(tick)
+    expect(buildDirectorFrame(tick).cars[1].lapsDownToLeader).toBe(0)
+  })
+
+  it('counts whole laps at the finish, also for a retired car', () => {
+    const at = (carIdx: number, lapsCompleted: number, lapDistPct: number, extra: Partial<SimCar>): SimCar =>
+      ({ ...car(carIdx, String(carIdx), false), lapsCompleted, lapDistPct, raceProgress: lapsCompleted + lapDistPct, ...extra }) as SimCar
+    // Real result in LMU: the winner stands just after the line, the retired car is in its garage.
+    const cars = [
+      at(0, 19, 0.01, { finished: true }),
+      at(1, 18, 0.3, { finished: true }),
+      at(2, 18, 0.4, { finished: false }),
+      at(3, 9, 0.02, { finished: false, isLive: false })
+    ]
+    const tick = snap('finish-laps', 100, cars, 'checkered')
+    updateDirectorTracking(tick)
+    expect(buildDirectorFrame(tick).cars.map((entry) => entry.lapsDownToLeader)).toEqual([0, 1, 0, 10])
+  })
+
+  it('takes the grid of the sim when the start was not seen', () => {
+    const cars = [
+      { ...car(0, '7', false), gridPosition: 5 },
+      { ...car(1, '8', false), gridPosition: 2 },
+      { ...car(2, '9', false), classId: 2, gridPosition: 3 }
+    ]
+    expect([...simGrid(cars)]).toEqual([[1, 1], [2, 1], [0, 2]])
+    const tick = snap('sim-grid', 100, cars)
+    updateDirectorTracking(tick)
+    expect(buildDirectorFrame(tick).cars.find((entry) => entry.carIdx === 0)?.startClassPosition).toBe(2)
   })
 })
 

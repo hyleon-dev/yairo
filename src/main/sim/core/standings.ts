@@ -32,7 +32,7 @@ interface StandingsRow {
   displayName: string
   lapsCompleted: number
   stintLaps: number
-  lapDistPct: number
+  progress: number
   gapToLeaderSec: number
   bestLapTime: number
   isPlayer: boolean
@@ -69,6 +69,11 @@ export function withFallbacks(car: SimCar): {
   }
 }
 
+// Laps plus lap fraction. The sim's own value has no jump back while the lap counter is late at the line.
+export function raceProgress(car: SimCar): number {
+  return car.raceProgress ?? withFallbacks(car).lapsCompleted + car.lapDistPct
+}
+
 function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
   const rows: StandingsRow[] = snap.cars.map((car) => {
     const { position, lapsCompleted, bestLapTime, lastLapTime, gapToLeaderSec } = withFallbacks(car)
@@ -80,7 +85,7 @@ function computeRankedClasses(snap: SimSnapshot): RankedStandingsClass[] {
       displayName: car.teamName || car.driverName || `Driver #${car.carIdx}`,
       lapsCompleted,
       stintLaps: stintLaps(car.carIdx, lapsCompleted),
-      lapDistPct: car.lapDistPct,
+      progress: raceProgress(car),
       gapToLeaderSec,
       bestLapTime,
       isPlayer: car.carIdx === snap.focusCarIdx,
@@ -239,9 +244,7 @@ function buildRacePositions(rows: StandingsRow[]): DriverStanding[] {
     // Fall back to current track distance, so the order still reflects the
     // actual running order. Otherwise it would use Array.sort's stable
     // fallback (insertion order, effectively car number order).
-    const distA = a.lapsCompleted + a.lapDistPct
-    const distB = b.lapsCompleted + b.lapDistPct
-    return distB - distA
+    return b.progress - a.progress
   })
 
   // Track progress (completed laps + current lap's distance), not just completed
@@ -249,10 +252,10 @@ function buildRacePositions(rows: StandingsRow[]): DriverStanding[] {
   // as the leader crosses start/finish again, even if the driver is only a few
   // seconds behind and about to complete that same lap themselves.
   const leader = sorted[0]
-  const leaderProgress = (leader?.lapsCompleted ?? 0) + (leader?.lapDistPct ?? 0)
+  const leaderProgress = leader?.progress ?? 0
 
   return sorted.map((row, index) =>
-    toStanding(row, index + 1, row.gapToLeaderSec, Math.max(0, Math.floor(leaderProgress - (row.lapsCompleted + row.lapDistPct))))
+    toStanding(row, index + 1, row.gapToLeaderSec, Math.max(0, Math.floor(leaderProgress - row.progress)))
   )
 }
 

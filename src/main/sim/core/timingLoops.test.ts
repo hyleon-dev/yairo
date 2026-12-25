@@ -59,6 +59,27 @@ describe('TimingLoops', () => {
     expect(gap).toBeLessThan(0.6)
   })
 
+  it('lets the gap grow while the car behind stands still', () => {
+    const loops = new TimingLoops()
+    const a = { carIdx: 1, distance: 0.3, lapTimeSec: 100 }
+    const b = { carIdx: 2, distance: 0.28, lapTimeSec: 100 }
+    const time = drive(loops, [a, b], 0, 20)
+    drive(loops, [a, { ...b, lapTimeSec: Infinity }], time, 30)
+    expect(loops.gap(2, 1)).toBeGreaterThan(31)
+    expect(loops.gap(2, 1)).toBeLessThan(32.5)
+  })
+
+  it('keeps the gap from the line after the finish', () => {
+    const loops = new TimingLoops()
+    const a = { carIdx: 1, distance: 0.8, lapTimeSec: 100 }
+    const b = { carIdx: 2, distance: 0.78, lapTimeSec: 100 }
+    const time = drive(loops, [a, b], 0, 30)
+    loops.setFinish(1, 1)
+    loops.setFinish(2, 1)
+    drive(loops, [a, { ...b, lapTimeSec: Infinity }], time, 30)
+    expect(loops.gap(2, 1)).toBeCloseTo(2, 2)
+  })
+
   it('includes whole laps for a lapped car', () => {
     const loops = new TimingLoops()
     // B is one lap and 3 s behind A on a 60 s lap.

@@ -103,6 +103,10 @@ export interface SimCar {
   lap: number
   lapsCompleted: number
   lapDistPct: number
+  // Laps plus lap fraction without a jump at the line, negative before the start. Undefined if the sim has none.
+  raceProgress?: number
+  // Overall grid place, 1-based. Undefined if unknown.
+  gridPosition?: number
   // Between the pit lane cones. Undefined if the sim has no such value.
   onPitRoad?: boolean
   // Index into the car's tire compounds, -1 = unknown.

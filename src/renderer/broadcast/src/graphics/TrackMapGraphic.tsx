@@ -16,6 +16,9 @@ const MIN_START_DISTANCE = 0.002
 
 const DOT_RADIUS = 18
 const HIGHLIGHT_RADIUS = 30
+// Room around the LMU outline, so dots and the codes above them are not cut off.
+const WORLD_MARGIN = 45
+const WORLD_MARGIN_TOP = 95
 
 const CHECKER_SIZE = 13
 const CHECKER_COLUMNS = 2
@@ -56,7 +59,12 @@ function worldLayout(shape: TrackShape): WorldLayout {
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
   return {
-    viewBox: `0 0 ${MAP_WIDTH} ${(height * scale).toFixed(1)}`,
+    viewBox: [
+      -WORLD_MARGIN,
+      -WORLD_MARGIN_TOP,
+      MAP_WIDTH + 2 * WORLD_MARGIN,
+      (height * scale + WORLD_MARGIN_TOP + WORLD_MARGIN).toFixed(1)
+    ].join(' '),
     height: height * scale,
     pathTransform: `scale(${scale}) translate(${-minX} ${-minY}) ${shape.transform}`,
     strokeScale: 1 / scale,

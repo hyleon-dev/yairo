@@ -31,7 +31,7 @@ The TV director turns YAiRO into a small broadcast tool for streams. It adds TV 
 
 To open the director right at the start, start YAiRO with the parameter `--director`. In Windows: right-click a YAiRO shortcut → **Properties** → add ` --director` at the end of **Target**, after the closing quote. The Control Center opens too, closing it still quits YAiRO.
 
-Closing the director window ends the TV director mode. All data for the graphics (gap measurements, pit stops, start positions, events) is only collected while the director window is open. If you open it in the middle of a race, things like the start positions are not known. The data is saved per session, so after a crash or a restart of YAiRO you continue where you were, see [Saved session data](#saved-session-data).
+Closing the director window ends the TV director mode. All data for the graphics (gap measurements, pit stops, start positions, events) is only collected while the director window is open. If you open it in the middle of a race, things like the start positions are not known (LMU gives the grid itself, so there they are). The data is saved per session, so after a crash or a restart of YAiRO you continue where you were, see [Saved session data](#saved-session-data).
 
 The graphics are meant for spectating, e.g. as a race broadcaster in iRacing or as a spectator in an LMU online session. They also work while you drive yourself, but then the camera control is locked (see [Camera control](#camera-control)).
 
@@ -162,7 +162,7 @@ The director detects race events by itself:
 |---|---|
 | Fastest lap | New fastest lap of a class (all sessions) |
 | Overtake | Position gain in a race between cars on track. Not for P1 (that is "new leader"). If a car passes several cars at once (e.g. after an accident), they are stacked in one event: the banner shows "Passes ABC · DEF" and "+2", from 4 cars on "Passes 4 cars". The race control feed always lists all cars, its entries wrap onto more lines if needed. More passes of the same car within 3 seconds join this event, also while it is shown in the banner. |
-| New leader | New class leader, whatever the reason |
+| New leader | New class leader, whatever the reason. While the first car stands in the pits, the event waits until the leader is on track |
 | Pit stop | A car enters the pit lane, and leaves it again with its time in the pit lane, its standing time in the pit stall and its new position. A pit lane time faster than all earlier stops of the class shows as **Fastest stop**. A change of the tire compound during the stop shows as e.g. **on Wet**. |
 | Incident | A car on track is far slower than the cars of its class in the same part of the track (**Slow car**), stands still on the track (**Stopped car**) or is slow or stands off the track (**Off track**, iRacing only). More cars at the same place within 5 seconds join one event (**Incident** with all cars). The location is the third of the lap ("S2"), the sims give no sector or corner names. Races under green only: not under caution or red flag, not after the chequered flag, not in the pits. The track map graphic lets the car blink yellow, the driver list shows a warning sign. |
 | Flag | Caution, red flag, final lap, chequered flag, **ONE TO GO** (one lap to the restart, iRacing). Green only at the race start and at a restart after a caution or red flag. Local yellows are not shown. |
@@ -278,7 +278,7 @@ Shows the favorite car with the team name on top: class position, gap ahead and 
 
 - **Drivers of the car**: all drivers seen in the car in this session with their drive time, the driver in the car highlighted. iRacing and LMU only give the driver in the car, not the whole entry list. Add the other names by hand in the Favorite car panel; they are saved in the director preset per car number and shown dimmed until they drive. The driver in the car is found by the name, so enter it as the sim shows it.
 - **Energy 62% · ~7 laps** (LMU): energy left and laps until it is empty, at the bottom.
-- **Pit in ~N laps**: in LMU the laps until the energy is empty. Otherwise (iRacing, or before LMU has a clean lap) the mean length of the full stints of this car so far minus the laps of the running stint. Only in races.
+- **Pit in ~N laps**: in LMU the laps until the energy is empty. Otherwise (iRacing, or before LMU has a clean lap) the mean length of the full stints of this car so far minus the laps of the running stint. Only in races, and hidden when the car reaches the finish without the stop.
 - **Rejoins P5**: when the pit window prediction runs for the favorite (see [Pit window](#pit-window)).
 
 ### Rivals
@@ -320,7 +320,7 @@ Qualifying style timing for any car, not only your own: running lap time, sector
 
 Shows where a car would rejoin in its class if it pitted now, e.g. "P5, 2.3 s behind DEF, 1.1 s ahead of GHI". The car is the favorite unless you pick another one in the panel.
 
-- **Pit loss**: learned from the stops of each class during the race. YAiRO compares the time from shortly before the pit entry to shortly after the pit exit with the same stretch one lap earlier. The value is the median of the last 5 stops. Stops under caution are left out, and so are stops that take far longer than usual (repairs, penalties).
+- **Pit loss**: learned from the stops of each class during the race. YAiRO compares the time from shortly before the pit entry to shortly after the pit exit with the same stretch one lap earlier. The value comes from the faster ones of the last 10 stops, because a full pit lane only makes stops longer. Stops under caution are left out, and so are stops that take far longer than usual (repairs, penalties).
 - **Before the first stop** of a class, enter the pit loss by hand in the panel. It is saved in the director preset per track and class, so it is there again on the next visit to the track. A learned value replaces it.
 - **Extra seconds** add time to the pit loss, e.g. for a stop with tyres.
 - **Track map**: the track map graphic shows a dashed ghost dot where the car would be after the stop (iRacing only, can be switched off).
@@ -458,7 +458,7 @@ Actions use `POST` and only work while the director window is open (otherwise `4
 | Radio graphic | Shows who is talking | Never shown, LMU provides no radio data |
 | Race clock | Length and time from the sim | Length = race time plus time left. Time of day works, no sunrise or sunset. |
 | Graphics follow the picture (live delay, replays) | Supported | Not available. LMU gives no time of the picture. |
-| Replay badge | Only in real replays (not while watching live) | Works. In an offline replay the data of LMU stands still, so the tower and other graphics show the state from before the replay. |
+| Replay badge | Only in real replays (not while watching live) | Works. In a replay the data of LMU stands still, so the tower and other graphics show the state from before the replay. In a loaded replay file that is the state before the start. |
 | Instant replay, marks, highlights | Supported | Not available yet |
 | Onboard throttle and brake | Own car only | All cars |
 | Live lap sectors | Sector borders of the track | Thirds of the lap |
@@ -488,7 +488,7 @@ While the director runs, YAiRO saves its data every 60 seconds, at a session cha
 
 ## Notes and limits
 
-- Data like gap measurements, pit stops and start positions are only collected while the director window is open. Start the director before the race starts if you want the starting grid and positions gained. After a crash or restart the data comes back, see [Saved session data](#saved-session-data).
+- Data like gap measurements, pit stops and start positions are only collected while the director window is open. In iRacing, start the director before the race starts if you want the starting grid and positions gained. After a crash or restart the data comes back, see [Saved session data](#saved-session-data).
 - Pit stops after the chequered flag (cars parking in the pits) are not counted.
 - The radio graphic only shows what you hear yourself. In iRacing only the car is known: for teams it shows the current driver, even if a teammate or spotter is talking. Speakers without a car (spectators, race control) are not shown.
 - An automatic camera director (picks cameras by itself) is not part of YAiRO yet.

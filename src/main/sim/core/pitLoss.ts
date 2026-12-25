@@ -19,7 +19,7 @@ export interface PitLossInfo {
 
 // Mini-sectors before the pit entry and after the pit exit (200 per lap = 5 % of the lap).
 const MARGIN_LINES = 10
-const KEEP_SAMPLES = 5
+const KEEP_SAMPLES = 10
 // A stop with repairs or a drive-through is no normal stop.
 const OUTLIER_FACTOR = 2
 
@@ -28,6 +28,11 @@ interface PendingStop {
   exitLine: number | null
   // A caution or red flag during the stop makes the sample worthless.
   spoiled: boolean
+}
+
+// A full pit lane only makes stops longer (live: up to 41 s wait for the exit), so the faster stops count.
+function typicalLoss(samples: number[]): number {
+  return [...samples].sort((a, b) => a - b)[Math.floor((samples.length - 1) / 4)]
 }
 
 export class PitLossLearner {
@@ -45,7 +50,7 @@ export class PitLossLearner {
 
   get(classId: number): PitLossInfo {
     const samples = this.samplesByClass.get(classId) ?? []
-    return { lossSec: samples.length > 0 ? median(samples) : null, samples: samples.length }
+    return { lossSec: samples.length > 0 ? typicalLoss(samples) : null, samples: samples.length }
   }
 
   exportState(): [classId: number, samples: number[]][] {

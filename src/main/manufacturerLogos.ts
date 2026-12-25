@@ -22,7 +22,9 @@ const MANUFACTURER_KEYWORDS: ManufacturerKeyword[] = [
   { key: 'williams-f1', pattern: /\bwilliams\b/i },
   { key: 'volkswagen', pattern: /\b(volkswagen|vw)\b/i },
   { key: 'mercedes', pattern: /\bmercedes\b/i },
+  { key: 'isotta-fraschini', pattern: /\bisotta\b/i },
   { key: 'acura', pattern: /\bacura\b/i },
+  { key: 'adess', pattern: /\badess\b/i },
   { key: 'alpine', pattern: /\balpine\b/i },
   { key: 'audi', pattern: /\baudi\b/i },
   { key: 'bmw', pattern: /\bbmw\b/i },
@@ -38,11 +40,13 @@ const MANUFACTURER_KEYWORDS: ManufacturerKeyword[] = [
   { key: 'ford', pattern: /\bford\b/i },
   { key: 'genesis', pattern: /\bgenesis\b/i },
   { key: 'ginetta', pattern: /\bginetta\b/i },
+  { key: 'glickenhaus', pattern: /\b(glickenhaus|scg)\b/i },
   { key: 'holden', pattern: /\bholden\b/i },
   { key: 'honda', pattern: /\bhonda\b/i },
   { key: 'hyundai', pattern: /\bhyundai\b/i },
   { key: 'kia', pattern: /\bkia\b/i },
   { key: 'lamborghini', pattern: /\blamborghini\b/i },
+  { key: 'lexus', pattern: /\blexus\b/i },
   { key: 'ligier', pattern: /\bligier\b/i },
   { key: 'lotus', pattern: /\blotus\b/i },
   { key: 'mazda', pattern: /\bmazda\b/i },
@@ -59,7 +63,8 @@ const MANUFACTURER_KEYWORDS: ManufacturerKeyword[] = [
   { key: 'riley', pattern: /\briley\b/i },
   { key: 'ruf', pattern: /\bruf\b/i },
   { key: 'subaru', pattern: /\bsubaru\b/i },
-  { key: 'toyota', pattern: /\btoyota\b/i }
+  { key: 'toyota', pattern: /\btoyota\b/i },
+  { key: 'vanwall', pattern: /\bvanwall\b/i }
 ]
 
 export function manufacturerLogoKey(carScreenName: string | undefined | null, sim: SimulatorId): string {

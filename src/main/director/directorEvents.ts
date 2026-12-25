@@ -134,6 +134,8 @@ export class EventDetector {
   private tireByCarIdx = new Map<number, string>()
   private pitEntryTireByCarIdx = new Map<number, string>()
   private wonClassIds = new Set<number>()
+  // Last reported leader. Cars that swap P1 while they stand in the pits are no news.
+  private leaderByClassId = new Map<number, number>()
   private fastestPitLaneSecByClassId = new Map<number, number>()
   // Each count once, the leader can cross the line again after a jump in the replay.
   private lapsToGoSeen = new Set<number>()
@@ -149,6 +151,7 @@ export class EventDetector {
     this.tireByCarIdx.clear()
     this.pitEntryTireByCarIdx.clear()
     this.wonClassIds.clear()
+    this.leaderByClassId.clear()
     this.fastestPitLaneSecByClassId.clear()
     this.lapsToGoSeen.clear()
     this.finalLapShown = false
@@ -202,9 +205,16 @@ export class EventDetector {
 
     if (racing) {
       for (const info of frame.classes) {
-        const oldLeader = prev.cars.find((car) => car.classId === info.classId && car.classPosition === 1)
+        const leaderBefore = prev.cars.find((car) => car.classId === info.classId && car.classPosition === 1)
+        const oldLeader = prevByIdx.get(this.leaderByClassId.get(info.classId) ?? -1) ?? leaderBefore
         const newLeader = frame.cars.find((car) => car.classId === info.classId && car.classPosition === 1)
-        if (oldLeader && newLeader && oldLeader.carIdx !== newLeader.carIdx) {
+        if (!oldLeader || !newLeader) continue
+        if (newLeader.status === 'pit' && newLeader.carIdx !== oldLeader.carIdx) {
+          this.leaderByClassId.set(info.classId, oldLeader.carIdx)
+          continue
+        }
+        this.leaderByClassId.set(info.classId, newLeader.carIdx)
+        if (oldLeader.carIdx !== newLeader.carIdx) {
           events.push({ ...base, type: 'leader', car: eventCar(newLeader), otherCar: eventCar(oldLeader) })
         }
       }

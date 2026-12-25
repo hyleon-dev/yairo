@@ -16,6 +16,18 @@ export function pitInLaps(data: DirectorCarStints, stintLaps: number): number | 
   return Math.max(0, Math.round(mean - stintLaps))
 }
 
+// Laps the car still has to drive, one lap too many rather than too few. null if the end is not known.
+export function raceLapsLeft(
+  lapsTotal: number | null,
+  timeRemainSec: number | null,
+  car: { lapsCompleted: number; avgLapTime: number }
+): number | null {
+  const byLaps = lapsTotal !== null && lapsTotal > 0 ? lapsTotal - car.lapsCompleted : Infinity
+  const byTime = timeRemainSec !== null && car.avgLapTime > 0 ? Math.ceil(Math.max(0, timeRemainSec) / car.avgLapTime) + 1 : Infinity
+  const laps = Math.min(byLaps, byTime)
+  return Number.isFinite(laps) ? Math.max(0, laps) : null
+}
+
 // Drivers seen in the car first, then the ones entered by hand. The running driver is matched by id, else by name.
 export function teamDrivers(
   data: DirectorCarStints | null,
