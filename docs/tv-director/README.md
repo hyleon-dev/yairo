@@ -20,6 +20,7 @@ The TV director turns YAiRO into a small broadcast tool for streams. It adds TV 
 - [Stream Deck / HTTP API](#stream-deck--http-api)
 - [Differences between iRacing and LMU](#differences-between-iracing-and-lmu)
 - [Saved session data](#saved-session-data)
+- [Best practices](#best-practices)
 - [Notes and limits](#notes-and-limits)
 
 ## Getting started
@@ -31,7 +32,7 @@ The TV director turns YAiRO into a small broadcast tool for streams. It adds TV 
 
 To open the director right at the start, start YAiRO with the parameter `--director`. In Windows: right-click a YAiRO shortcut → **Properties** → add ` --director` at the end of **Target**, after the closing quote. The Control Center opens too, closing it still quits YAiRO.
 
-Closing the director window ends the TV director mode. All data for the graphics (gap measurements, pit stops, start positions, events) is only collected while the director window is open. If you open it in the middle of a race, things like the start positions are not known (LMU gives the grid itself, so there they are). The data is saved per session, so after a crash or a restart of YAiRO you continue where you were, see [Saved session data](#saved-session-data).
+Closing the director window ends the TV director mode. All data for the graphics (gap measurements, pit stops, start positions, events) is only collected while the director window is open. If you open it in the middle of a race, things like the start positions are not known (LMU gives the grid itself, so there they are). The data is saved per session, so after a crash or a restart of YAiRO you continue where you were, see [Saved session data](#saved-session-data). Tips for long races, also when you drive yourself: [Best practices](#best-practices).
 
 The graphics are meant for spectating, e.g. as a race broadcaster in iRacing or as a spectator in an LMU online session. They also work while you drive yourself, but then the camera control is locked (see [Camera control](#camera-control)).
 
@@ -485,6 +486,50 @@ While the director runs, YAiRO saves its data every 60 seconds, at a session cha
 - Nothing is saved or restored while a replay plays.
 - Saved data older than 26 hours is not restored. Files older than 7 days are deleted at the start of YAiRO.
 - A restarted session starts fresh.
+
+## Best practices
+
+### Before the race
+
+- Open the director before the race starts and check that the timing tower shows the cars. Start positions, stints and the history charts are then complete from the green flag.
+- Set up and test everything in practice or qualifying: graphics, OBS sources, scenes, camera groups and Stream Deck buttons.
+- Prepare the preset: class names and order, the drivers of your car, drive time rules, and the pit loss per class for the time before the first stop.
+- Export the finished preset as a backup, or to share it with a co-streamer.
+- In OBS, capture the game with **Game Capture**, not the whole screen. Your normal overlays and the director window then stay out of the stream.
+
+### Long races where you also drive
+
+**Keep the director window open for the whole race, also during your own stints.** Only then the data has no gaps: pit stops, stints, drive times, lap history, pit loss and events. Do not close the director to get your driving overlays back, show and hide them from the director instead:
+
+1. **Before your stint**: click **Show overlays** in the top bar. If you use the clean feed, also click **Show iRacing UI**. This button does not work while you drive.
+2. **During your stint**: leave the director open, minimized is fine. It keeps collecting data and the graphics in OBS keep running.
+3. **After your stint**: click **Hide overlays** and, for the clean feed, **Hide iRacing UI**. The camera is free again.
+
+More tips for these races:
+
+- **Two director presets**, e.g. "Spectating" and "Driving": each one saves which graphics are on air and if the overlays are hidden, so one preset switch changes both. Finish the setup first and then duplicate the preset, because later changes (e.g. driver names or the pit loss) only go into the active one. A preset switch does not delete collected data.
+- **Show your viewers your own overlays while you drive.** Add the normal overlays to OBS as browser sources too (`http://127.0.0.1:4380/overlays/<id>`). During your stint the viewers then see what you see as the driver, and between your stints the TV director graphics make the broadcast better. **Hide overlays** only hides the windows on your screen, not these browser sources. There are two ways to switch in OBS:
+  - **Two scenes**, e.g. "Driving" with the normal overlays and "TV Director" with the director graphics. Change the scene at each driver change. The scene buttons in the [OBS panel](#obs-control) and the Stream Deck can do this.
+  - **One scene with two groups**: select the browser sources in OBS, right-click → **Group Selected Items**. Make one group for the TV director graphics and one for the normal overlays, then show one and hide the other with the eye icon.
+- **Let the banner run by itself** while you drive: set the important event types to **Auto**, because nobody clicks **Show** then.
+- **Mark your car as favorite**: Team Car, Stint History, Pit Window and Rivals then follow it, and its events can always go into the banner.
+- **Mark scenes from the car**: the **Mark** button is hidden while you drive, but `POST /replay/mark` on a Stream Deck works. Play the scene as a replay after your stint (iRacing). The log keeps the last 50 events, so do not wait too long.
+- **Stay connected to the session between your stints.** While the simulator is closed or you are not in the session, YAiRO gets no data.
+- **Use the same PC for the whole race.** Every PC collects its own data. If several team members stream, each of them needs the director open from the start.
+- **Do not close the Control Center**, minimize it. Closing it quits YAiRO and the director with it.
+- Switch off sleep mode and pause Windows updates for the time of the race.
+
+### During the broadcast
+
+- Do not show too much at once. Tower and session bar can stay on air, show battle, head to head or charts only when they fit the picture.
+- Put the actions you need often on a Stream Deck: overlays, camera to the favorite, closest battle, newest event into the banner, back to live.
+- Use quiet phases and cautions for highlights, the position chart, stint pace or conditions.
+- Use **Hold** when the camera should stay on a fight and the return to the favorite is on.
+
+### After a crash or restart
+
+- Start YAiRO and open the director again as soon as possible, in the same session. The data comes back automatically, only the time in between is missing. The OBS sources connect again by themselves.
+- Click **Discard** only if the restored data belongs to another race. It deletes the saved data of this session.
 
 ## Notes and limits
 
