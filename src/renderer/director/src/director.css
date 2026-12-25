@@ -1417,3 +1417,8 @@ body.director-window {
 .director-images-row {
   display: contents;
 }
+
+.director-images-actions {
+  display: flex;
+  gap: 8px;
+}

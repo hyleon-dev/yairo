@@ -223,6 +223,10 @@ const director = {
   // Clean feed: hides the sim's own UI.
   setSimUiHidden: (hidden: boolean): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_SIM_UI_SET, hidden),
 
+  // Cache folder of the car and helmet images.
+  openImagesFolder: (): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_IMAGES_OPEN_FOLDER),
+  clearImages: (): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_IMAGES_CLEAR),
+
   // Drops the data restored for this session and starts fresh.
   discardRestored: (): Promise<DirectorState> => ipcRenderer.invoke(IPC.DIRECTOR_RESTORE_DISCARD),
 

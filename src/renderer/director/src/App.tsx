@@ -612,6 +612,8 @@ export default function App() {
                       frame={frame}
                       settings={settings.images}
                       onChange={(patch) => api.director.setSettings('images', patch)}
+                      onOpenFolder={() => void api.director.openImagesFolder()}
+                      onClearCache={() => void api.director.clearImages()}
                     />
                   </Panel>
                 )}

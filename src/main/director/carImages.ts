@@ -17,7 +17,8 @@ const CACHE_DAYS = 30
 // Not again for this run after a failed render.
 const RETRY_MS = 5 * 60_000
 export const IMAGE_CACHE_ROUTE = '/director-cache/'
-export const IMAGE_FILE_PATTERN = /^[0-9a-f]{32}\.png$/
+// "<userId>_CAR_<hash>.png" or "team_<teamId>_CAR_<hash>.png". Older versions used the hash only.
+export const IMAGE_FILE_PATTERN = /^(?:(?:team_)?-?\d+_[A-Z]+_)?[0-9a-f]{32}\.png$/
 
 export type ImageKind = 'car' | 'helmet'
 
@@ -32,14 +33,21 @@ function splitDesign(design: string): { pattern: string; colors: string } {
   return comma < 0 ? { pattern: design, colors: '' } : { pattern: design.slice(0, comma), colors: design.slice(comma + 1) }
 }
 
-export function carPaintPaths(paintDir: string, appearance: CarAppearance): string[] {
-  const dir = join(paintDir, appearance.carPath)
-  const own = join(dir, `car_${appearance.userId}.tga`)
-  return appearance.teamId > 0 ? [join(dir, `car_team_${appearance.teamId}.tga`), own] : [own]
+interface PaintFile {
+  path: string
+  // First part of the image name.
+  owner: string
 }
 
-export function helmetPaintPath(paintDir: string, appearance: CarAppearance): string {
-  return join(paintDir, `helmet_${appearance.userId}.tga`)
+export function carPaintFiles(paintDir: string, appearance: CarAppearance): PaintFile[] {
+  const dir = join(paintDir, appearance.carPath)
+  const own = { path: join(dir, `car_${appearance.userId}.tga`), owner: String(appearance.userId) }
+  if (appearance.teamId <= 0) return [own]
+  return [{ path: join(dir, `car_team_${appearance.teamId}.tga`), owner: `team_${appearance.teamId}` }, own]
+}
+
+export function helmetPaintFile(paintDir: string, appearance: CarAppearance): PaintFile {
+  return { path: join(paintDir, `helmet_${appearance.userId}.tga`), owner: String(appearance.userId) }
 }
 
 // Path and query of the render request. customPaint = TGA from Trading Paints, null = design colors.
@@ -67,10 +75,16 @@ export function renderPath(kind: ImageKind, appearance: CarAppearance, customPai
   return `/pk_helmet.png?${params}`
 }
 
-// A new or changed paint file gives a new key, so the image is rendered again.
-export function imageKey(path: string, paint: { size: number; mtimeMs: number } | null): string {
+// A new or changed paint file gives a new hash, so the image is rendered again.
+export function imageFileName(
+  owner: string,
+  kind: ImageKind,
+  path: string,
+  paint: { size: number; mtimeMs: number } | null
+): string {
   const paintPart = paint ? `${paint.size}:${Math.round(paint.mtimeMs)}` : ''
-  return createHash('sha256').update(`${path}|${paintPart}`).digest('hex').slice(0, 32)
+  const hash = createHash('sha256').update(`${path}|${paintPart}`).digest('hex').slice(0, 32)
+  return `${owner}_${kind.toUpperCase()}_${hash}.png`
 }
 
 function fetchRender(path: string): Promise<Buffer> {
@@ -90,7 +104,7 @@ function fetchRender(path: string): Promise<Buffer> {
 }
 
 interface Job {
-  key: string
+  file: string
   path: string
 }
 
@@ -101,6 +115,8 @@ export class CarImages {
   private running = new Set<string>()
   private failedAt = new Map<string, number>()
   private touched = new Set<string>()
+  private readonly createdAt = Date.now()
+  private renderedAt = new Map<string, number>()
   private paintTimer: NodeJS.Timeout | null = null
 
   constructor(
@@ -110,7 +126,6 @@ export class CarImages {
   ) {}
 
   start(): void {
-    mkdirSync(this.cacheDir, { recursive: true })
     this.prune()
     this.paintTimer ??= setInterval(() => this.resolveAll(), PAINT_CHECK_MS)
   }
@@ -119,6 +134,20 @@ export class CarImages {
     if (this.paintTimer) clearInterval(this.paintTimer)
     this.paintTimer = null
     this.queue = []
+  }
+
+  // Created again if the user deleted it.
+  folder(): string {
+    mkdirSync(this.cacheDir, { recursive: true })
+    return this.cacheDir
+  }
+
+  // Images of the current cars are rendered again right away.
+  clearCache(): void {
+    this.removeFiles(() => true)
+    this.failedAt.clear()
+    this.touched.clear()
+    this.resolveAll()
   }
 
   setAppearance(entries: CarAppearanceEntry[]): void {
@@ -138,8 +167,8 @@ export class CarImages {
     const urls = new Map<number, CarImageUrls>()
     for (const entry of this.appearance) {
       urls.set(entry.carIdx, {
-        car: this.resolve('car', entry, carPaintPaths(this.paintDir, entry)),
-        helmet: this.resolve('helmet', entry, [helmetPaintPath(this.paintDir, entry)])
+        car: this.resolve('car', entry, carPaintFiles(this.paintDir, entry)),
+        helmet: this.resolve('helmet', entry, [helmetPaintFile(this.paintDir, entry)])
       })
     }
     this.urls = urls
@@ -147,27 +176,27 @@ export class CarImages {
   }
 
   // URL of the cached image, null while it is rendered or if it failed.
-  private resolve(kind: ImageKind, appearance: CarAppearance, paints: string[]): string | null {
-    let paint: { path: string; size: number; mtimeMs: number } | null = null
-    for (const path of paints) {
+  private resolve(kind: ImageKind, appearance: CarAppearance, paints: PaintFile[]): string | null {
+    let paint: (PaintFile & { size: number; mtimeMs: number }) | null = null
+    for (const candidate of paints) {
       try {
-        const stat = statSync(path)
-        paint = { path, size: stat.size, mtimeMs: stat.mtimeMs }
+        const stat = statSync(candidate.path)
+        paint = { ...candidate, size: stat.size, mtimeMs: stat.mtimeMs }
         break
       } catch {
         // No custom paint for this driver.
       }
     }
     const path = renderPath(kind, appearance, paint?.path ?? null)
-    const key = imageKey(path, paint)
-    const file = join(this.cacheDir, `${key}.png`)
-    if (existsSync(file)) {
-      this.touch(key, file)
-      return IMAGE_CACHE_ROUTE + `${key}.png`
+    const file = imageFileName(paint?.owner ?? String(appearance.userId), kind, path, paint)
+    if (existsSync(join(this.cacheDir, file))) {
+      this.touch(file)
+      // Browsers and OBS keep the image per URL, so a new render needs a new one.
+      return `${IMAGE_CACHE_ROUTE}${file}?v=${this.renderedAt.get(file) ?? this.createdAt}`
     }
-    const failedAt = this.failedAt.get(key)
+    const failedAt = this.failedAt.get(file)
     if (failedAt === undefined || Date.now() - failedAt > RETRY_MS) {
-      if (!this.running.has(key) && !this.queue.some((job) => job.key === key)) this.queue.push({ key, path })
+      if (!this.running.has(file) && !this.queue.some((job) => job.file === file)) this.queue.push({ file, path })
     }
     return null
   }
@@ -175,18 +204,19 @@ export class CarImages {
   private pump(): void {
     while (this.running.size < PARALLEL_FETCHES && this.queue.length > 0) {
       const job = this.queue.shift()!
-      this.running.add(job.key)
+      this.running.add(job.file)
       this.fetch(job.path)
         .then((png) => {
-          writeFileSync(join(this.cacheDir, `${job.key}.png`), png)
-          this.failedAt.delete(job.key)
+          writeFileSync(join(this.cacheDir, job.file), png)
+          this.renderedAt.set(job.file, Date.now())
+          this.failedAt.delete(job.file)
         })
         .catch((error: Error) => {
-          this.failedAt.set(job.key, Date.now())
+          this.failedAt.set(job.file, Date.now())
           console.warn(`[car images] ${error.message}`)
         })
         .finally(() => {
-          this.running.delete(job.key)
+          this.running.delete(job.file)
           if (this.queue.length === 0 && this.running.size === 0) this.resolveAll()
           else this.pump()
         })
@@ -194,12 +224,12 @@ export class CarImages {
   }
 
   // The file date marks the last use, for prune().
-  private touch(key: string, file: string): void {
-    if (this.touched.has(key)) return
-    this.touched.add(key)
+  private touch(file: string): void {
+    if (this.touched.has(file)) return
+    this.touched.add(file)
     try {
       const now = new Date()
-      utimesSync(file, now, now)
+      utimesSync(join(this.cacheDir, file), now, now)
     } catch {
       // Not important.
     }
@@ -207,11 +237,16 @@ export class CarImages {
 
   private prune(): void {
     const limit = Date.now() - CACHE_DAYS * 24 * 3600_000
-    for (const file of readdirSync(this.cacheDir)) {
+    this.removeFiles((path) => statSync(path).mtimeMs < limit)
+  }
+
+  private removeFiles(shouldRemove: (path: string) => boolean): void {
+    const folder = this.folder()
+    for (const file of readdirSync(folder)) {
       if (!IMAGE_FILE_PATTERN.test(file)) continue
-      const path = join(this.cacheDir, file)
+      const path = join(folder, file)
       try {
-        if (statSync(path).mtimeMs < limit) unlinkSync(path)
+        if (shouldRemove(path)) unlinkSync(path)
       } catch {
         // Gone already.
       }

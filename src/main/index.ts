@@ -500,6 +500,12 @@ function registerDirectorHandlers(): void {
   })
   ipcMain.handle(IPC.DIRECTOR_HIGHLIGHT_SET, (_evt, id: number, on: boolean) => director.setHighlight(id, on === true))
 
+  ipcMain.handle(IPC.DIRECTOR_IMAGES_OPEN_FOLDER, async () => {
+    const error = await shell.openPath(carImages.folder())
+    if (error) console.error('Failed to open image cache folder:', error)
+  })
+  ipcMain.handle(IPC.DIRECTOR_IMAGES_CLEAR, () => carImages.clearCache())
+
   ipcMain.handle(IPC.DIRECTOR_SETTINGS_GET, () => directorPresets().settings())
 
   ipcMain.handle(IPC.DIRECTOR_PIT_LOSS_GET, () => directorPresets().pitLoss())

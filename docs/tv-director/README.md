@@ -393,7 +393,9 @@ The images appear in these graphics:
 | Onboard | next to the speed | next to the code |
 | Grid / Result | small in each row, instead of the make logo | small in each row |
 
-In the panel **Car & helmet images** you switch car and helmet on or off per graphic. It also shows for how many cars the images are loaded. Images are kept in `%APPDATA%\YAiRO\director-cache` and deleted after 30 days without use. LMU has no car images.
+In the panel **Car & helmet images** you switch car and helmet on or off per graphic. It also shows for how many cars the images are loaded. Images are kept in `%APPDATA%\YAiRO\director-cache` and deleted after 30 days without use. **Open cache folder** opens this folder. **Clear cache** deletes all images, the ones of the current session are loaded again.
+
+The file names show who an image belongs to: `<userID>_<type>_<hash>.png`, or `team_<teamID>_<type>_<hash>.png` for a car with a team paint. The user ID is the iRacing customer ID, the type is `CAR` or `HELMET`. The hash changes with the paint, the design or the car number, then the image is loaded again. LMU has no car images.
 
 ## OBS control
 

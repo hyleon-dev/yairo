@@ -857,5 +857,7 @@ export const IPC = {
   DIRECTOR_OVERLAYS_HIDDEN_SET: 'director:overlays-hidden-set',
   DIRECTOR_RESTORE_DISCARD: 'director:restore-discard',
   DIRECTOR_CAMERA_TARGET: 'director:camera-target',
-  DIRECTOR_SIM_UI_SET: 'director:sim-ui-set'
+  DIRECTOR_SIM_UI_SET: 'director:sim-ui-set',
+  DIRECTOR_IMAGES_OPEN_FOLDER: 'director:images-open-folder',
+  DIRECTOR_IMAGES_CLEAR: 'director:images-clear'
 } as const

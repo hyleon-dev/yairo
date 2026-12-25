@@ -472,6 +472,14 @@ export const messages = {
     imagesLoaded: (loaded: number, total: number) => `Images for ${loaded} of ${total} cars`,
     imagesNone: 'No cars yet.',
     imagesLmu: 'LMU has no car images.',
+    imagesOpenFolder: 'Open cache folder',
+    imagesClear: 'Clear cache',
+    imagesClearTitle: 'Clear image cache',
+    imagesClearMessage:
+      'Delete all saved car and helmet images? The images of the current session are loaded again, this needs iRacing. ' +
+      'Until then the graphics show no images.',
+    imagesClearConfirm: 'Delete',
+    imagesClearCancel: 'Cancel',
     obsHeading: 'OBS',
     obsHint:
       'Switches OBS scenes over obs-websocket (built into OBS 28 and newer: Tools, WebSocket Server Settings). ' +

@@ -176,7 +176,7 @@ export class OverlayServer {
     try {
       if (!path) throw new Error('not allowed')
       const data = await readFile(path)
-      // The name is a hash of the content, so it never changes.
+      // A new render gets a new URL (?v=), so the answer never changes.
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' })
       res.end(data)
     } catch {
