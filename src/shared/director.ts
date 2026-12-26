@@ -23,6 +23,7 @@ export type BroadcastGraphicId =
   | 'pitWindow'
   | 'liveLap'
   | 'onboard'
+  | 'videoFeed'
   | 'stints'
   | 'positionChart'
   | 'stintPace'
@@ -60,6 +61,7 @@ export const BROADCAST_GRAPHICS: readonly BroadcastGraphicInfo[] = [
   { id: 'pitWindow', name: 'Pit Window', width: 800, height: 200 },
   { id: 'liveLap', name: 'Live Lap', width: 900, height: 180 },
   { id: 'onboard', name: 'Onboard', width: 640, height: 180 },
+  { id: 'videoFeed', name: 'Video Feed', width: 640, height: 360 },
   { id: 'stints', name: 'Stint History', width: 1600, height: 160 },
   { id: 'positionChart', name: 'Position Chart', width: 1600, height: 600 },
   { id: 'stintPace', name: 'Stint Pace', width: 1200, height: 500 },
@@ -102,7 +104,7 @@ export const BROADCAST_SCENES: readonly BroadcastSceneInfo[] = [
   {
     id: 'race',
     name: 'Race Broadcast',
-    description: 'Tower left, banner top, battle, gaps and lower third bottom center, map and replay badge top right.'
+    description: 'Tower left, banner top, battle, gaps and lower third bottom center, map, video feed and replay badge top right.'
   },
   {
     id: 'duel',
@@ -425,6 +427,12 @@ export interface DirectorSettings {
   onboard: {
     speedUnit: SpeedUnit
   }
+  // Webcam of the driver on camera. The feeds are next to the settings in the preset (videoFeeds.ts).
+  videoFeed: {
+    videoFeedName: boolean
+    // The page stays loaded while the graphic is off air or a replay plays.
+    videoFeedKeepConnected: boolean
+  }
   liveLap: {
     // Delta to the fastest lap of the class or to the car's own best lap.
     liveLapReference: LiveLapReference
@@ -549,6 +557,7 @@ export const DEFAULT_DIRECTOR_SETTINGS: DirectorSettings = {
   trackMap: { directionArrows: true },
   liveLap: { liveLapReference: 'class', liveLapHoldSec: 4 },
   onboard: { speedUnit: 'kph' },
+  videoFeed: { videoFeedName: false, videoFeedKeepConnected: false },
   stints: { minDriveMin: 0, maxDriveMin: 0 },
   history: { historyAxis: 'laps' },
   graphics: { accentColor: DEFAULT_BROADCAST_ACCENT }

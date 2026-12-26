@@ -28,7 +28,12 @@ const SCENES: Record<BroadcastSceneId, SceneZone[]> = {
     {
       box: { top: 16, right: 16 },
       align: 'end',
-      items: [{ id: 'replay' }, { id: 'trackmap', scale: 0.5 }, { id: 'radio', scale: 0.8 }]
+      items: [
+        { id: 'replay' },
+        { id: 'trackmap', scale: 0.5 },
+        { id: 'videoFeed', scale: 0.5 },
+        { id: 'radio', scale: 0.8 }
+      ]
     },
     {
       box: { bottom: 24, left: 400, right: 400 },

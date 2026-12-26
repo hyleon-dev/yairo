@@ -1330,6 +1330,54 @@ body.director-window {
   min-width: 0;
 }
 
+/* --- video feeds --------------------------------------------------------------- */
+
+.director-video-feeds {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.director-video-feeds:empty {
+  display: none;
+}
+
+.director-video-feeds li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.director-video-feed-head,
+.director-video-feed-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.director-video-feed-head > button {
+  margin-left: auto;
+}
+
+.director-video-feed-name {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.director-video-feed-url {
+  flex: 2 1 0;
+  min-width: 0;
+}
+
+.director-video-feed-pick,
+.director-video-feed-manual {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
 /* --- size calculator ----------------------------------------------------------- */
 
 .director-size-calc-result {

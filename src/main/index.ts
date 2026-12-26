@@ -14,11 +14,13 @@ import {DirectorPresets} from './director/directorPresets'
 import {handleDirectorApi} from './director/directorApi'
 import {ObsService} from './director/obsService'
 import {CarImages} from './director/carImages'
+import {checkEmbedding} from './director/videoFeedCheck'
 import {sanitizeObsConnection, type ObsConnectionUpdate} from '../shared/obs'
 import {SessionPersistence, SessionStore} from './director/sessionStore'
 import {isCameraTarget, resolveCameraTarget} from '../shared/cameraTargets'
 import {commandGroupId, DefaultCameraGroup, defaultGroupName} from './director/defaultCamera'
 import type {PresetManager} from './presetManager'
+import {normalizeFeedUrl, type EmbedCheck} from '../shared/videoFeeds'
 import {applyClassConfig, sanitizeClassConfig} from '../shared/directorClasses'
 import {DEFAULT_DIRECTOR_SETTINGS} from '../shared/director'
 import type {BattlePair, BroadcastGraphicId, DirectorCarStints, DirectorFrame, DirectorSettings, DirectorState} from '../shared/director'
@@ -223,6 +225,13 @@ function sendLiveLap(carIdx: number | null): void {
   sim.setLiveLap({carIdx, reference: liveLapReference, holdSec: liveLapHoldSec})
 }
 
+// Director window and OBS graphics.
+function publishVideoFeeds(): void {
+  const feeds = directorPresets().videoFeeds()
+  sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_VIDEO_FEEDS, feeds)
+  overlayServer.broadcast(IPC.DIRECTOR_VIDEO_FEEDS, feeds)
+}
+
 function publishDirectorSettings(): DirectorSettings {
   const settings = directorPresets().settings()
   const win = windowManager.directorWindow
@@ -233,6 +242,7 @@ function publishDirectorSettings(): DirectorSettings {
     win.webContents.send(IPC.DIRECTOR_TEAM_DRIVERS, directorPresets().teamDrivers())
     win.webContents.send(IPC.DIRECTOR_SUN_CORRECTION, directorPresets().sunCorrection())
   }
+  publishVideoFeeds()
   sim.setSunCorrections(directorPresets().sunCorrection())
   // Manual pit loss of the new preset.
   director.refreshPitWindow()
@@ -559,6 +569,20 @@ function registerDirectorHandlers(): void {
     const config = directorPresets().setTeamDrivers(carNumber, names.filter((name) => typeof name === 'string'))
     director.refreshTeamCar()
     return config
+  })
+  ipcMain.handle(IPC.DIRECTOR_VIDEO_FEEDS_GET, () => directorPresets().videoFeeds())
+  ipcMain.handle(IPC.DIRECTOR_VIDEO_FEEDS_SET, (_evt, feeds: unknown) => {
+    directorPresets().setVideoFeeds(feeds)
+    publishVideoFeeds()
+  })
+  ipcMain.handle(IPC.DIRECTOR_VIDEO_FEED_CHECK, (_evt, text: unknown): EmbedCheck | Promise<EmbedCheck> => {
+    const url = typeof text === 'string' ? normalizeFeedUrl(text) : null
+    return url ? checkEmbedding(url) : 'unreachable'
+  })
+  // normalizeFeedUrl() lets only http(s) addresses through to the OS.
+  ipcMain.handle(IPC.DIRECTOR_VIDEO_FEED_OPEN, (_evt, text: unknown) => {
+    const url = typeof text === 'string' ? normalizeFeedUrl(text) : null
+    if (url) void shell.openExternal(url)
   })
   ipcMain.handle(IPC.DIRECTOR_PIT_WINDOW_EXTRA_SET, (_evt, sec: unknown) =>
     director.setPitWindowExtra(typeof sec === 'number' ? sec : 0)

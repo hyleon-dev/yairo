@@ -44,7 +44,7 @@ The graphics are meant for spectating, e.g. as a race broadcaster in iRacing or 
 - **On air** (left): one switch per graphic. A red dot and frame mean the graphic is on air. Red is used only for this, for the camera car in the driver list and for the OBS live badge.
 - **Tabs** (middle, next to the on air switches):
   - **Live**: Battle, Driver gaps, [Close battles](#close-battles), Live lap and Events
-  - **Graphics**: the settings of single graphics (Timing tower, Driver lower third, Favorite car, Rivals, Race clock, Onboard, Classes, and in races Pit window, History charts and Stints). Each panel folds open with a click on its title, the app remembers which ones are open.
+  - **Graphics**: the settings of single graphics (Timing tower, Driver lower third, Favorite car, Rivals, Race clock, Onboard, Video feed, Classes, and in races Pit window, History charts and Stints). Each panel folds open with a click on its title, the app remembers which ones are open.
   - **Setup**: default camera, the [look of the graphics](#look-of-the-graphics), the OBS sources of all graphics and [scenes](#scenes) (URL, best source size, size calculator, position inside the source), OBS, car and helmet images and the Stream Deck / HTTP API
 - **Drivers** (right): all cars with position, class, number, code, name, gap, interval, last and best lap and pit stops. The row of the camera car is tinted red. Above the list are the camera targets and the camera group selection. Buttons per driver:
   - Click on the row: point the in-game camera at this car
@@ -89,6 +89,7 @@ The order is the same as in the director window: graphics you switch often come 
 | Track Map | `/director/trackmap` | 800 × 450 | All cars on the track map. Battle pair, camera car and favorite are drawn larger with their code, cars in the pits are faded. A checkered line marks start/finish, with arrows for the driving direction next to it (**Graphics** tab, **Track map**, can be switched off). |
 | Radio | `/director/radio` | 760 × 150 | Who is talking on the radio right now (iRacing only, see below) |
 | Onboard | `/director/onboard` | 640 × 180 | Telemetry of the camera car: gear, speed, rpm bar, throttle and brake where available, P2P (see "Onboard") |
+| Video Feed | `/director/videoFeed` | 640 × 360 | Webcam of the driver on camera, with a border in the accent color (see [Video feed](#video-feed)) |
 | Live Lap | `/director/liveLap` | 900 × 180 | Running lap of the camera car (or a picked car): time, delta, sector boxes in purple/green/yellow and, outside of races, the projected class position (see "Live lap") |
 | Position Chart | `/director/positionChart` | 1600 × 600 | Class position of the history cars lap by lap (or over the race time), P1 on top, pit laps as dots (see "History charts") |
 | Stint Pace | `/director/stintPace` | 1200 × 500 | Lap times of the first history car in the running and the previous stint, with the trend per stint, e.g. "+0.08 s/lap" |
@@ -122,7 +123,7 @@ Scenes are full 16:9 pages with all graphics at fixed places, for a single OBS s
 
 | Scene | URL path | Layout |
 |---|---|---|
-| Race Broadcast | `/director/scene/race` | Tower left, banner top, battle, gaps and lower third bottom center, track map, replay badge and radio top right |
+| Race Broadcast | `/director/scene/race` | Tower left, banner top, battle, gaps and lower third bottom center, track map, video feed, replay badge and radio top right |
 | Battle Focus | `/director/scene/duel` | For the A/B pair: big battle on top, head to head and lap times at the bottom, track map with the pair, session bar top left |
 | Multiclass / Endurance | `/director/scene/endurance` | Tower, session bar, class leaders, track map, race control feed, battle, gaps, lower third and camera car |
 
@@ -305,6 +306,26 @@ For onboard cameras: gear, speed and an rpm bar of the camera car, like on TV. S
 - When you watch in iRacing, the picture is about one second behind the live data. The graphic waits for the picture, so the values match what you see.
 - During an online replay the graphic is hidden. iRacing keeps sending the live values then, they would not fit the picture.
 
+## Video feed
+
+Shows the webcam of the driver on camera. In a team race every driver shares a webcam over a site like [VDO.Ninja](https://vdo.ninja), and you enter the address of each feed once. The graphic then follows the camera and every driver change.
+
+1. Open **Graphics**, **Video feed** and pick a driver from the list. The list has the current driver of every car and all drivers seen in the car of the stint history. Enter other drivers by their iRacing customer ID, e.g. teammates who have not driven yet.
+2. Paste the address of the feed. YAiRO checks if the site allows to be shown inside another page.
+3. Enter a name if the graphic should show a nickname. Empty = the name of the sim.
+4. Add `/director/videoFeed` to OBS in any 16:9 size and switch **Video Feed** on air.
+
+- iRacing drivers are found only by their customer ID. LMU has no driver IDs, there the name must match.
+- **Show the driver name** puts the name into the lower left corner, with the class color. Off by default.
+- **Keep connected while hidden** keeps the last feed running while the graphic is off air, a replay plays or a driver without a feed is on camera. It ends when a driver with another feed comes on camera. Without it the page connects again each time, and webcam sites often start with a low resolution then. Sound runs on too. Off by default.
+- The graphic is hidden for drivers without a feed and during replays, because the webcam is always live.
+- Any `http` or `https` page works, unless the site forbids to be shown inside other pages.
+- Only the feed of the driver on camera is loaded, so it can take a moment to appear after a camera change.
+- In OBS, switch off **Shutdown source when not visible** and **Refresh browser when scene becomes active** for this source. Both end the connection when OBS hides the source or changes the scene.
+- Picture stays blurry: VDO.Ninja fits the resolution to the size of the graphic. Add `&scale=100` to the address.
+- Sound comes with the feed if it has any. Mute it in the address of the feed (if the site can do that) or in OBS.
+- The addresses are saved in the director preset. **An exported preset contains them**, and anyone with the address can usually watch the webcam.
+
 ## Live lap
 
 Qualifying style timing for any car, not only your own: running lap time, sector times and the delta to a reference lap. The car is the camera car unless you pick one in the panel.
@@ -421,7 +442,7 @@ Actions use `POST` and only work while the director window is open (otherwise `4
 | Request | Action |
 |---|---|
 | `GET /state` | State, cars and classes as JSON |
-| `POST /graphic/<id>/<on\|off\|toggle>` | Graphic on or off air. `<id>`: `battle`, `gaps`, `compare`, `laps`, `lowerThird`, `cameraCar`, `classLeaders`, `tower`, `banner`, `sessionBar`, `raceControl`, `trackmap`, `radio`, `pitWindow`, `liveLap`, `onboard`, `stints`, `positionChart`, `stintPace`, `conditions`, `teamCar`, `rivals`, `restart`, `replay`, `intro`, `classification` |
+| `POST /graphic/<id>/<on\|off\|toggle>` | Graphic on or off air. `<id>`: `battle`, `gaps`, `compare`, `laps`, `lowerThird`, `cameraCar`, `classLeaders`, `tower`, `banner`, `sessionBar`, `raceControl`, `trackmap`, `radio`, `pitWindow`, `liveLap`, `onboard`, `videoFeed`, `stints`, `positionChart`, `stintPace`, `conditions`, `teamCar`, `rivals`, `restart`, `replay`, `intro`, `classification` |
 | `POST /camera/<carIdx>` | Camera to a car |
 | `POST /camera/number/<number>` | Camera to a car number |
 | `POST /camera/favorite` | Camera to the favorite car |
@@ -465,6 +486,7 @@ Actions use `POST` and only work while the director window is open (otherwise `4
 | Replay badge | Only in real replays (not while watching live) | Works. In a replay the data of LMU stands still, so the tower and other graphics show the state from before the replay. In a loaded replay file that is the state before the start. |
 | Instant replay, marks, highlights | Supported | Not available yet |
 | Onboard throttle and brake | Own car only | All cars |
+| Video feed | Drivers found by customer ID | Drivers found by name |
 | Live lap sectors | Sector borders of the track | Thirds of the lap |
 | Pit window ghost on the track map | Supported | Not available yet (the LMU map has no lap position) |
 | Incident "off track" | Supported | Not available, LMU reports no off-track state. Slow and stopped cars work. |

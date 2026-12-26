@@ -11,7 +11,7 @@ const PORT = OVERLAY_SERVER_PORT
 export type ApiHandler = (method: string, url: URL) => { status: number; body: unknown } | null
 
 // Browsers send an Origin header, tools like Companion or curl do not.
-// Blocks other web pages from calling the API through the user's browser.
+// Blocks other web pages from calling the API or reading the live data through the user's browser.
 function isForeignOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin
   return origin !== undefined && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`
@@ -57,7 +57,7 @@ export class OverlayServer {
   private server = createServer((req, res) => {
     void this.handleRequest(req, res)
   })
-  private wss = new WebSocketServer({ server: this.server })
+  private wss = new WebSocketServer({ server: this.server, verifyClient: (info: { req: IncomingMessage }) => !isForeignOrigin(info.req) })
   private clients = new Map<WebSocket, ClientScope>()
   private snapshot = new Map<string, unknown>()
   private apiHandler: ApiHandler | null = null

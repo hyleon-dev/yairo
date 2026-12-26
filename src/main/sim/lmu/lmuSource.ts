@@ -8,6 +8,7 @@ import {
   type TrackSurfaceStatus,
   type WheelDamage
 } from '../../../shared/types'
+import { driverIdFromName } from '../../../shared/utils'
 import type {
   SimCamera,
   SimCar,
@@ -431,14 +432,6 @@ function surfaceStatus(vehicle: LmuVehicleScoring): TrackSurfaceStatus | null {
 // Fallback until REST answers, e.g. "Heart of Racing Team 2026 #27:WEC".
 function carNumber(vehicle: LmuVehicleScoring, standings: StandingsLookup): string {
   return standings.carNumber(vehicle.id) ?? vehicle.vehicleName.match(/#(\d+)/)?.[1] ?? String(vehicle.id)
-}
-
-// LMU has no driver IDs (SteamID is 0 offline). Hash of the name, negative so it never
-// collides with iRacing customer IDs in the shared driver stats.
-function driverIdFromName(name: string): number {
-  let hash = 0
-  for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 31) + name.charCodeAt(i)) | 0
-  return -(Math.abs(hash) + 1)
 }
 
 function classIdOf(vehicle: LmuVehicleScoring, telemetry: LmuTelemetry | undefined): number {

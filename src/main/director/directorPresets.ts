@@ -19,6 +19,7 @@ import type { ConfigStore } from '../configStore'
 import { PresetManager } from '../presetManager'
 import { clampSetting, sanitizeSettingGroups, type PresetBody, type PresetKind } from '../presetStore'
 import { isRecord } from '../../shared/utils'
+import { sanitizeVideoFeeds, type VideoFeed } from '../../shared/videoFeeds'
 
 type DirectorScope = typeof DIRECTOR_PRESET_SCOPE
 
@@ -42,7 +43,7 @@ function dropInvalidTexts(groups: Record<string, unknown>): number {
   return corrected
 }
 
-const BODY_KEYS = ['settings', 'classes', 'pitLoss', 'teamDrivers', 'sunCorrection']
+const BODY_KEYS = ['settings', 'classes', 'pitLoss', 'teamDrivers', 'sunCorrection', 'videoFeeds']
 
 function sanitizeDirectorBody(body: PresetBody, dropUnknown: boolean): number {
   let corrected = 0
@@ -57,6 +58,7 @@ function sanitizeDirectorBody(body: PresetBody, dropUnknown: boolean): number {
   if (body.pitLoss !== undefined) body.pitLoss = sanitizePitLossConfig(body.pitLoss)
   if (body.teamDrivers !== undefined) body.teamDrivers = sanitizeTeamDriversConfig(body.teamDrivers)
   if (body.sunCorrection !== undefined) body.sunCorrection = sanitizeSunCorrectionConfig(body.sunCorrection)
+  if (body.videoFeeds !== undefined) body.videoFeeds = sanitizeVideoFeeds(body.videoFeeds)
   if (dropUnknown) {
     for (const key of Object.keys(body)) if (!BODY_KEYS.includes(key)) delete body[key]
   }
@@ -147,6 +149,16 @@ export class DirectorPresets {
   setSunCorrection(trackId: number, hours: number): SunCorrectionConfig {
     const clean = sanitizeSunCorrectionConfig({ ...this.sunCorrection(), [String(trackId)]: hours })
     this.manager.save({ sunCorrection: clean })
+    return clean
+  }
+
+  videoFeeds(): VideoFeed[] {
+    return sanitizeVideoFeeds(this.manager.doc().videoFeeds)
+  }
+
+  setVideoFeeds(feeds: unknown): VideoFeed[] {
+    const clean = sanitizeVideoFeeds(feeds)
+    this.manager.save({ videoFeeds: clean })
     return clean
   }
 

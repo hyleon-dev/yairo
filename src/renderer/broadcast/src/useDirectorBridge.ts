@@ -9,6 +9,7 @@ import {
   type DirectorSettings,
   type DirectorState
 } from '../../../shared/director'
+import type { VideoFeed } from '../../../shared/videoFeeds'
 
 const RECONNECT_DELAY_MS = 2000
 
@@ -26,6 +27,7 @@ export interface DirectorBridge {
   // Stints of the chosen car (state.stintsCarIdx, else the favorite).
   stints: DirectorCarStints | null
   history: DirectorHistory | null
+  videoFeeds: VideoFeed[]
 }
 
 // Broadcast graphics only run as OBS/browser pages, so data always comes via WebSocket.
@@ -38,6 +40,7 @@ export function useDirectorBridge(): DirectorBridge {
   const [trackShape, setTrackShape] = useState<TrackShape | null>(null)
   const [stints, setStints] = useState<DirectorCarStints | null>(null)
   const [history, setHistory] = useState<DirectorHistory | null>(null)
+  const [videoFeeds, setVideoFeeds] = useState<VideoFeed[]>([])
 
   useEffect(() => {
     let socket: WebSocket | null = null
@@ -75,6 +78,7 @@ export function useDirectorBridge(): DirectorBridge {
         else if (channel === IPC.DIRECTOR_TRACK_SHAPE) setTrackShape(payload as TrackShape | null)
         else if (channel === IPC.DIRECTOR_STINTS) setStints(payload as DirectorCarStints | null)
         else if (channel === IPC.DIRECTOR_HISTORY) setHistory(payload as DirectorHistory | null)
+        else if (channel === IPC.DIRECTOR_VIDEO_FEEDS) setVideoFeeds(payload as VideoFeed[])
       })
       current.addEventListener('close', () => {
         if (disposed || current !== socket) return
@@ -94,5 +98,5 @@ export function useDirectorBridge(): DirectorBridge {
     }
   }, [])
 
-  return { state, frame, settings, events, trackShape, stints, history }
+  return { state, frame, settings, events, trackShape, stints, history, videoFeeds }
 }

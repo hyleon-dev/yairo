@@ -17,6 +17,7 @@ import {
   type SpeedUnit
 } from '../../../shared/director'
 import { messages } from '../../../shared/messages'
+import type { VideoFeed } from '../../../shared/videoFeeds'
 import { PresetPicker } from '../../control/src/PresetPicker'
 import { Dropdown } from '../../control/src/Dropdown'
 import { ToggleSwitch } from '../../control/src/Elements'
@@ -42,6 +43,7 @@ import { RivalsControls } from './RivalsControls'
 import { ClockControls } from './ClockControls'
 import { ObsControls } from './ObsControls'
 import { ImagesControls } from './ImagesControls'
+import { VideoFeedControls } from './VideoFeedControls'
 import { GraphicsLookControls } from './GraphicsLookControls'
 import type { ObsStatus } from '../../../shared/obs'
 import { EventLog } from './EventLog'
@@ -69,6 +71,7 @@ export default function App() {
   const [pitLoss, setPitLoss] = useState<PitLossConfig>({})
   const [teamDrivers, setTeamDrivers] = useState<TeamDriversConfig>({})
   const [sunCorrection, setSunCorrection] = useState<SunCorrectionConfig>({})
+  const [videoFeeds, setVideoFeeds] = useState<VideoFeed[]>([])
   const [obsStatus, setObsStatus] = useState<ObsStatus | null>(null)
   const [stints, setStints] = useState<DirectorCarStints | null>(null)
   // First pick of a new battle pair, until the second car is chosen.
@@ -89,6 +92,7 @@ export default function App() {
     api.director.getPitLoss().then(setPitLoss)
     api.director.getTeamDrivers().then(setTeamDrivers)
     api.director.getSunCorrection().then(setSunCorrection)
+    api.director.getVideoFeeds().then(setVideoFeeds)
     api.director.obs.getStatus().then(setObsStatus)
     api.director.getStints().then(setStints)
     api.director.presets.get().then(setPresets)
@@ -103,6 +107,7 @@ export default function App() {
       api.director.onPitLoss(setPitLoss),
       api.director.onTeamDrivers(setTeamDrivers),
       api.director.onSunCorrection(setSunCorrection),
+      api.director.onVideoFeeds(setVideoFeeds),
       api.director.obs.onStatus(setObsStatus),
       api.director.onStints(setStints),
       api.director.presets.onState(setPresets),
@@ -135,6 +140,11 @@ export default function App() {
   const changeClasses = (config: DirectorClassConfig) => {
     setClassConfig(config)
     void api.director.setClasses(config).then(setClassConfig)
+  }
+
+  const changeVideoFeeds = (feeds: VideoFeed[]) => {
+    setVideoFeeds(feeds)
+    void api.director.setVideoFeeds(feeds)
   }
 
   const changeTab = (next: Tab) => {
@@ -495,6 +505,20 @@ export default function App() {
                       />
                     </Field>
                   </div>
+                </Panel>
+
+                <Panel title={m.videoFeedHeading} info={m.videoFeedHint} collapsibleId="videoFeed">
+                  <VideoFeedControls
+                    frame={frame}
+                    simulator={simulator}
+                    stints={stints}
+                    feeds={videoFeeds}
+                    settings={settings.videoFeed}
+                    onFeeds={changeVideoFeeds}
+                    onChange={(patch) => api.director.setSettings('videoFeed', patch)}
+                    onCheck={(url) => api.director.checkVideoFeed(url)}
+                    onOpen={(url) => void api.director.openVideoFeed(url)}
+                  />
                 </Panel>
 
                 {frame?.session.isRace === true && (

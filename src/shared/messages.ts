@@ -623,6 +623,39 @@ export const messages = {
       'replay, the values would show the live race.',
     onboardSpeedUnit: 'Speed unit',
     onboardSpeedUnits: { kph: 'km/h', mph: 'mph' },
+    videoFeedHeading: 'Video feed',
+    videoFeedHint:
+      'Webcam of the driver on camera for the "Video Feed" graphic, e.g. from vdo.ninja. Each driver gets the ' +
+      'address of a web page. It changes with the camera and with driver changes. Drivers without an address and ' +
+      'replays show nothing. Some sites do not allow to be shown inside other pages. Sound comes with the feed if ' +
+      'it has any. iRacing drivers are found by their customer ID, LMU drivers by their name. The addresses are ' +
+      'saved in this preset, so an exported preset file contains them.',
+    videoFeedShowName: 'Show the driver name',
+    videoFeedKeepConnected: 'Keep connected while hidden',
+    videoFeedKeepConnectedHint:
+      'The feed is sharp at once when it shows again, also after a short look at a driver without a feed. Until then ' +
+      'it runs on in the background, sound included.',
+    videoFeedNone: 'No feeds yet. Pick a driver or enter one.',
+    videoFeedPick: 'Pick a driver',
+    videoFeedManualId: 'or iRacing customer ID',
+    videoFeedManualName: 'or name as in the sim',
+    videoFeedAdd: 'Add',
+    videoFeedRemove: 'Remove feed',
+    videoFeedOpen: 'Open in the browser',
+    videoFeedUnknown: 'Not seen yet',
+    videoFeedId: (id: number) => `ID ${id}`,
+    videoFeedLmu: 'LMU',
+    videoFeedOnCamera: 'on camera',
+    videoFeedNameLabel: 'Name in the graphic, empty = name of the sim',
+    videoFeedNamePlaceholder: 'Name of the sim',
+    videoFeedUrl: 'Address of the feed',
+    videoFeedStatus: {
+      checking: 'Checking the page',
+      ok: 'The page can be shown',
+      blocked: 'This site does not allow to be shown inside other pages, so the graphic cannot show it.',
+      unreachable: 'The page did not answer. Check the address.',
+      invalid: 'Not a web address, so it is not saved'
+    },
     liveLapHeading: 'Live lap',
     liveLapHint:
       'Running lap of one car with sector times and the delta to the fastest lap of its class or its own best lap. ' +

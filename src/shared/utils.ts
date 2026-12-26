@@ -27,3 +27,11 @@ export function groupBy<T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
   }
   return groups
 }
+
+// LMU has no driver IDs (SteamID is 0 offline). Hash of the name, negative so it never
+// collides with iRacing customer IDs in the shared driver stats.
+export function driverIdFromName(name: string): number {
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 31) + name.charCodeAt(i)) | 0
+  return -(Math.abs(hash) + 1)
+}

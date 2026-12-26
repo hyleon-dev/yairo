@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { DEFAULT_DIRECTOR_SETTINGS, imageChoice, type BroadcastGraphicId, type DirectorCar, type DirectorSettings } from '../../../shared/director'
+import { DEFAULT_DIRECTOR_SETTINGS, imageChoice, type BroadcastGraphicId, type DirectorCar, type DirectorFrame, type DirectorSettings } from '../../../shared/director'
+import { videoFeedOf } from '../../../shared/videoFeeds'
 import { Animated } from './Animated'
 import type { DirectorBridge } from './useDirectorBridge'
 import { BattleGraphic } from './graphics/BattleGraphic'
@@ -28,6 +29,7 @@ import { ConditionsGraphic } from './graphics/ConditionsGraphic'
 import { TeamCarGraphic } from './graphics/TeamCarGraphic'
 import { RestartGraphic } from './graphics/RestartGraphic'
 import { RivalsGraphic } from './graphics/RivalsGraphic'
+import { VideoFeedGraphic } from './graphics/VideoFeedGraphic'
 
 // Keeps the speaker shortly after a transmission ends, so short breaks don't flicker.
 const RADIO_HOLD_MS = 700
@@ -72,7 +74,7 @@ function lapsToGoFrom(settings: DirectorSettings | null): number | null {
 // null = nothing to show, even if the graphic is on air.
 function renderGraphic(
   id: BroadcastGraphicId,
-  { frame, state, settings, events, trackShape, stints, history }: DirectorBridge,
+  { frame, state, settings, events, trackShape, stints, history, videoFeeds }: DirectorBridge,
   cameraWindow: boolean,
   radioCarIdx: number
 ): ReactNode {
@@ -263,6 +265,18 @@ function renderGraphic(
         </div>
       ) : null
     }
+    case 'videoFeed': {
+      const car = cameraCarOf(frame)
+      const feed = videoFeedOf(videoFeeds, car?.driverId ?? null)
+      return car && feed ? (
+        <VideoFeedGraphic
+          key={feed.url}
+          url={feed.url}
+          name={settings?.videoFeed.videoFeedName ? feed.name || car.name : null}
+          classColorHex={car.classColorHex}
+        />
+      ) : null
+    }
     case 'pitWindow':
       return frame?.pitWindow ? (
         <div key={frame.pitWindow.carIdx} className="bc-value-in">
@@ -306,6 +320,10 @@ const MOMENT_GRAPHICS = new Set<BroadcastGraphicId>([
   'restart'
 ])
 
+function cameraCarOf(frame: DirectorFrame | null): DirectorCar | undefined {
+  return frame?.cars.find((entry) => entry.carIdx === frame.camera?.carIdx)
+}
+
 // Next car in the class, for the gap behind.
 function carBehind(cars: DirectorCar[], car: DirectorCar): DirectorCar | null {
   if (car.classPosition <= 0) return null
@@ -319,6 +337,23 @@ export function GraphicSlot({ id, bridge, cameraWindow }: GraphicSlotProps) {
   const radioCarIdx = useRadioSpeaker(bridge.frame?.radioCarIdx ?? -1)
   const content = renderGraphic(id, bridge, cameraWindow, radioCarIdx)
   if (content) lastContent.current = content
-  const show = bridge.state.active && bridge.state.onAir[id] && content !== null
-  return <Animated show={show}>{content ?? lastContent.current}</Animated>
+  const { state, frame, settings, videoFeeds } = bridge
+  // The webcam is always live and would not match a replay.
+  const blocked = id === 'videoFeed' && (frame?.isReplay === true || frame?.sync.mode !== 'live')
+  const lastFeedUrl = useRef<string | null>(null)
+  if (id === 'videoFeed' && content) {
+    lastFeedUrl.current = videoFeedOf(videoFeeds, cameraCarOf(frame)?.driverId ?? null)?.url ?? null
+  }
+  // The last feed stays connected until a driver with another feed is on camera or it is removed.
+  const keepMounted =
+    id === 'videoFeed' &&
+    state.active &&
+    frame !== null &&
+    settings?.videoFeed.videoFeedKeepConnected === true &&
+    videoFeeds.some((feed) => feed.url === lastFeedUrl.current)
+  return (
+    <Animated show={state.active && state.onAir[id] && content !== null && !blocked} keepMounted={keepMounted}>
+      {content ?? lastContent.current}
+    </Animated>
+  )
 }

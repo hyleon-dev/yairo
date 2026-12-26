@@ -39,6 +39,7 @@ import type {
   DirectorSettings,
   DirectorState
 } from '../shared/director'
+import type { EmbedCheck, VideoFeed } from '../shared/videoFeeds'
 
 function presetApi(channels: PresetChannels) {
   return {
@@ -204,6 +205,17 @@ const director = {
     ipcRenderer.on(IPC.DIRECTOR_TEAM_DRIVERS, listener)
     return () => ipcRenderer.removeListener(IPC.DIRECTOR_TEAM_DRIVERS, listener)
   },
+  getVideoFeeds: (): Promise<VideoFeed[]> => ipcRenderer.invoke(IPC.DIRECTOR_VIDEO_FEEDS_GET),
+  // The saved feeds come back over onVideoFeeds().
+  setVideoFeeds: (feeds: VideoFeed[]): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_VIDEO_FEEDS_SET, feeds),
+  onVideoFeeds: (cb: (feeds: VideoFeed[]) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, feeds: VideoFeed[]) => cb(feeds)
+    ipcRenderer.on(IPC.DIRECTOR_VIDEO_FEEDS, listener)
+    return () => ipcRenderer.removeListener(IPC.DIRECTOR_VIDEO_FEEDS, listener)
+  },
+  // Whether the page may be shown inside the graphic.
+  checkVideoFeed: (url: string): Promise<EmbedCheck> => ipcRenderer.invoke(IPC.DIRECTOR_VIDEO_FEED_CHECK, url),
+  openVideoFeed: (url: string): Promise<void> => ipcRenderer.invoke(IPC.DIRECTOR_VIDEO_FEED_OPEN, url),
   onStints: (cb: (stints: DirectorCarStints | null) => void) => {
     const listener = (_e: Electron.IpcRendererEvent, stints: DirectorCarStints | null) => cb(stints)
     ipcRenderer.on(IPC.DIRECTOR_STINTS, listener)
