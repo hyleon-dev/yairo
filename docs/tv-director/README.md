@@ -145,12 +145,12 @@ Graphics fade in and out on their own when you switch them on or off air. A grap
 
 The driver list shows iRating and safety rating of the current driver (iRacing only) and in races the positions gained since the start (+/-). Click a driver in the driver list to point the in-game camera at that car. The camera group (e.g. TV, cockpit, chase) can be switched above the driver list. The favorite button in the top bar and the API do the same.
 
-- **iRacing**: all camera groups of the session except the scenic ones.
+- **iRacing**: all camera groups of the session except the scenic ones. iRacing switches to its scenic camera while the car is not on track. The list then keeps your camera and shows "Scenic active" next to it.
 - **LMU**: Cockpit, Nosecam, Swingman and TV (trackside cameras).
 - **While you drive yourself**, the camera can't be switched: the selection is disabled and all camera commands (also from the API) are ignored. The in-game camera stays on your driving camera. If a teammate drives your car, the camera is free.
 
 - **Special cameras** next to the camera group: **Incident** (the car of the last incident, iRacing picks it), **Leader** (overall P1) and **Most exciting** (iRacing picks the car with the most action). LMU only has **Leader**.
-- **Default camera**: a camera group that is set once when the director starts and at each new session, e.g. TV1. After that the group you pick counts. Saved in the preset, one per simulator.
+- **Default camera**: a camera group that is set once when the director starts and at each new session, e.g. TV1. After that the group you pick counts. Saved in the preset, one per simulator. It is also set if you pick a car while the simulator shows a camera that is not in the list (e.g. Scenic). Without a default camera the last one is used.
 - **Clean feed** (iRacing): the button **Hide iRacing UI** in the top bar hides iRacing's own overlays (standings, chat, ...) in the game picture. The button shows the real state, also if you switch it in iRacing.
 
 The car on camera is highlighted in the timing tower and used by the lower third ("follow the camera"), the camera car graphic and the overtake filter.

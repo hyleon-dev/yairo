@@ -33,6 +33,7 @@ import { PitLossLearner } from './pitLoss'
 import { predictPitWindow, referenceLapSec } from './pitPrediction'
 import { SectorTiming, type SectorTimingState } from './sectorTiming'
 import { OnboardTracker } from './onboard'
+import { CameraGroupMemory } from './cameraGroup'
 import { StintTracker, type StintState } from './stints'
 import { FinishTracker, type FinishState } from './finish'
 import { RaceHistory, resolveHistoryCars, type RaceHistoryState } from './raceHistory'
@@ -213,6 +214,7 @@ const stints = new StintTracker()
 const fuelUse = new FuelUse()
 const raceHistory = new RaceHistory()
 const replayRecorder = new ReplayRecorder()
+const cameraGroup = new CameraGroupMemory()
 const finish = new FinishTracker()
 let cooldownSinceSec: number | null = null
 // The last car finishes just before the cooldown, its official result comes up to 3 s later.
@@ -871,7 +873,7 @@ export function buildDirectorFrame(snap: SimSnapshot): DirectorFrame {
     },
     classes,
     cars,
-    camera: snap.camera ?? null,
+    camera: snap.camera ? cameraGroup.update(snap.camera) : null,
     isDriving: snap.isDriving,
     isReplay: snap.isReplay === true,
     trackingEpoch,

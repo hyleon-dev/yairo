@@ -178,13 +178,14 @@ const PIT_ROAD_PCT = 0.06
 // Cars with this carIdx % 5 pit at the end of every 4th lap.
 const PITTING_CAR_MOD = 2
 
+const FAKE_SCENIC_GROUP = 10
 const FAKE_CAMERA_GROUPS: CameraGroup[] = [
   { GroupNum: 11, GroupName: 'TV1' },
   { GroupNum: 12, GroupName: 'TV2' },
   { GroupNum: 9, GroupName: 'Cockpit' },
   { GroupNum: 20, GroupName: 'Chase' },
   { GroupNum: 18, GroupName: 'Blimp' },
-  { GroupNum: 10, GroupName: 'Scenic', IsScenic: true }
+  { GroupNum: FAKE_SCENIC_GROUP, GroupName: 'Scenic', IsScenic: true }
 ]
 
 // irsdk_SessionState
@@ -395,6 +396,12 @@ export class FakeIRacingSDK {
     if (FAKE_CAMERA_GROUPS.some((group) => group.GroupNum === groupNum)) this.cameraGroupNum = groupNum
   }
 
+  // iRacing shows the scenic camera while the car is not in the world, here it is the pit stop.
+  private activeCameraGroup(): number {
+    const isStopped = this.drivers[this.cameraCarIdx()].pitStopRemainingSec > 0
+    return isStopped && !DOCUMENT ? FAKE_SCENIC_GROUP : this.cameraGroupNum
+  }
+
   private cameraCarIdx(): number {
     if (this.cameraOverrideCarIdx !== null) return this.cameraOverrideCarIdx
     return Math.floor(this.realTimeSec() / CAMERA_SWITCH_SEC) % this.drivers.length
@@ -554,7 +561,7 @@ export class FakeIRacingSDK {
       PlayerCarIdx: scalarVar(PLAYER_CAR_IDX),
       CamCarIdx: scalarVar(this.cameraCarIdx()),
       RadioTransmitCarIdx: scalarVar(this.radioCarIdx()),
-      CamGroupNumber: scalarVar(this.cameraGroupNum),
+      CamGroupNumber: scalarVar(this.activeCameraGroup()),
       SessionState: scalarVar(this.simTimeSec < PARADE_SEC ? STATE_PARADE : STATE_RACING),
       // Team mode is a timed race, 32767 = no lap limit.
       SessionLapsTotal: scalarVar(TEAM_RACE ? 32767 : RACE_LAPS),

@@ -538,6 +538,13 @@ body.director-window {
   min-width: 160px;
 }
 
+.director-camera-active {
+  margin-right: 4px;
+  color: var(--ui-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .director-drivers {
   width: 100%;
   border-collapse: collapse;

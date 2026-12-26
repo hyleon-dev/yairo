@@ -17,7 +17,7 @@ import {CarImages} from './director/carImages'
 import {sanitizeObsConnection, type ObsConnectionUpdate} from '../shared/obs'
 import {SessionPersistence, SessionStore} from './director/sessionStore'
 import {isCameraTarget, resolveCameraTarget} from '../shared/cameraTargets'
-import {DefaultCameraGroup, defaultGroupName} from './director/defaultCamera'
+import {commandGroupId, DefaultCameraGroup, defaultGroupName} from './director/defaultCamera'
 import type {PresetManager} from './presetManager'
 import {applyClassConfig, sanitizeClassConfig} from '../shared/directorClasses'
 import {DEFAULT_DIRECTOR_SETTINGS} from '../shared/director'
@@ -111,7 +111,7 @@ const director = new DirectorService({
   loadReplaySettings: () => directorPresets().settings().replay,
   loadLowerThirdSettings: () => directorPresets().settings().lowerThird,
   sendReplay: (command) => sim.replay(command),
-  focusCamera: (carIdx, groupId) => sim.focusCamera(carIdx, groupId),
+  focusCamera: (carIdx, groupId) => focusCamera(carIdx, groupId),
   publishEvents: (log) => {
     sendToWindow(windowManager.directorWindow, IPC.DIRECTOR_EVENTS, log)
     // For the race control graphic.
@@ -247,11 +247,22 @@ function publishDirectorSettings(): DirectorSettings {
 // Director window and OBS graphics. null clears the data, e.g. after a disconnect.
 let latestDirectorFrame: DirectorFrame | null = null
 
+function cameraGroupFor(groupId: number | null): number | null {
+  if (!latestDirectorFrame) return groupId
+  const {camera, sim: simName} = latestDirectorFrame
+  return commandGroupId(camera, groupId, defaultGroupName(directorPresets().settings().camera, simName))
+}
+
+// groupId null = keep the current camera group.
+function focusCamera(carIdx: number, groupId: number | null = null): void {
+  sim.focusCamera(carIdx, cameraGroupFor(groupId))
+}
+
 // False if the target is not available in this sim.
 function focusCameraTarget(target: CameraTarget): boolean {
   const action = resolveCameraTarget(latestDirectorFrame, target)
-  if (action?.kind === 'sim') sim.focusCameraTarget(target)
-  else if (action?.kind === 'car') sim.focusCamera(action.carIdx, null)
+  if (action?.kind === 'sim') sim.focusCameraTarget(target, cameraGroupFor(null))
+  else if (action?.kind === 'car') focusCamera(action.carIdx)
   return action !== null
 }
 
@@ -565,10 +576,9 @@ function registerDirectorHandlers(): void {
     }
   )
 
-  // groupId null = keep the current camera group.
   ipcMain.handle(IPC.DIRECTOR_FOCUS_CAMERA, (_evt, carIdx: number, groupId: number | null) => {
     if (!director.getState().active || !Number.isInteger(carIdx)) return
-    sim.focusCamera(carIdx, Number.isInteger(groupId) ? groupId : null)
+    focusCamera(carIdx, Number.isInteger(groupId) ? groupId : null)
   })
 
   ipcMain.handle(IPC.DIRECTOR_CAMERA_TARGET, (_evt, target: unknown) => {
@@ -844,7 +854,7 @@ app.whenReady().then(() => {
       settings: () => directorPresetsInstance?.settings() ?? DEFAULT_DIRECTOR_SETTINGS,
       events: () => director.getEvents(),
       setGraphicOnAir: (id, onAir) => director.setGraphicOnAir(id, onAir),
-      focusCamera: (carIdx) => sim.focusCamera(carIdx, null),
+      focusCamera: (carIdx) => focusCamera(carIdx),
       focusCameraTarget,
       setSimUiHidden: (hidden) => sim.setSimUiHidden(hidden),
       setBattle: (pair) => director.setBattle(pair),

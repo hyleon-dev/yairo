@@ -107,8 +107,8 @@ export class IracingSource implements SimSource {
     this.sdk.switchCamera?.(String(driver.CarNumber), group)
   }
 
-  focusCameraTarget(target: CameraTarget): void {
-    this.sdk.switchCameraTarget?.(target, this.sdk.getTelemetry().CamGroupNumber?.value?.[0] ?? 0)
+  focusCameraTarget(target: CameraTarget, groupId: number | null): void {
+    this.sdk.switchCameraTarget?.(target, groupId ?? this.sdk.getTelemetry().CamGroupNumber?.value?.[0] ?? 0)
   }
 
   setSimUiHidden(hidden: boolean): void {
@@ -425,10 +425,12 @@ function buildCamera(raw: TelemetryVarList, info: CameraInfo | null): SimCamera 
       .filter((group) => !group.IsScenic && typeof group.GroupNum === 'number')
       .map((group) => ({ id: group.GroupNum, name: String(group.GroupName ?? group.GroupNum) }))
   }
+  const groupId = raw.CamGroupNumber?.value?.[0] ?? -1
   return {
     carIdx: raw.CamCarIdx?.value?.[0] ?? -1,
-    groupId: raw.CamGroupNumber?.value?.[0] ?? -1,
-    groups: lastCameraGroups
+    groupId,
+    groups: lastCameraGroups,
+    unlistedGroupName: info?.Groups?.find((group) => group.IsScenic && group.GroupNum === groupId)?.GroupName
   }
 }
 

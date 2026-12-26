@@ -344,6 +344,11 @@ export const messages = {
     camera: 'Camera',
     cameraToCar: 'Point the camera at this car',
     cameraGroup: 'Camera',
+    cameraUnknown: 'Unknown camera',
+    cameraActive: (name: string) => `${name} active`,
+    cameraActiveHint:
+      'The simulator shows a camera that is not in the list, e.g. because the car is not on track. If you pick a car now, ' +
+      'the default camera is set. Without a default camera it is the last one.',
     cameraTargets: { incident: 'Incident', leader: 'Leader', exciting: 'Most exciting' },
     cameraTargetHints: {
       incident: 'Camera to the last incident. The sim picks the car.',
@@ -354,6 +359,7 @@ export const messages = {
     defaultGroupNone: 'None',
     defaultGroupHint:
       'Set once at the director start and at each new session. After that the camera group you pick counts. ' +
+      'Also set if you pick a car while the simulator shows a camera that is not in the list, e.g. Scenic. ' +
       'Saved in the preset, one per simulator.',
     simUiHide: (sim: string) => `Hide ${sim} UI`,
     simUiShow: (sim: string) => `Show ${sim} UI`,

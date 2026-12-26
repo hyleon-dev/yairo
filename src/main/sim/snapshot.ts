@@ -241,6 +241,8 @@ export interface SimCamera {
   groupId: number
   // Only groups that follow a car.
   groups: SimCameraGroup[]
+  // Name of the active group if it is not in groups.
+  unlistedGroupName?: string
 }
 
 // Replay remote control. timeSec is the session time of the target moment.
@@ -263,7 +265,7 @@ export interface SimSource {
   // Points the sim camera at a car. groupId null = keep the current camera group.
   focusCamera?(carIdx: number, groupId: number | null): void
   // Special camera of the sim, see SIM_FEATURES.cameraTargets.
-  focusCameraTarget?(target: CameraTarget): void
+  focusCameraTarget?(target: CameraTarget, groupId: number | null): void
   setSimUiHidden?(hidden: boolean): void
   replay?(command: SimReplayCommand): void
 }

@@ -3,7 +3,7 @@ import type { SimReplayCommand } from '../sim/snapshot'
 import { REPLAY_SETTLE_MS, ReplayController, type ReplayStatus, type ReplayTarget } from './replayController'
 
 const options = { preRollSec: 6, durationSec: 12, slowMotion: false }
-const camera = { carIdx: 3, groupId: 9, groups: [] }
+const camera = { carIdx: 3, groupId: 9, groups: [], unlistedGroupName: null, lastGroupId: 9 }
 
 function target(eventId: number, timeSec: number, carIdx: number | null = eventId): ReplayTarget {
   return { eventId, sessionNum: 2, timeSec, carIdx }

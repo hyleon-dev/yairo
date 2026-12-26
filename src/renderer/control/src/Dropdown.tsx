@@ -41,12 +41,14 @@ interface Props {
   onOpen?: () => void
   className?: string
   disabled?: boolean
+  // Also calls onChange if the current value is picked again.
+  allowReselect?: boolean
 }
 
 const LIST_MAX_HEIGHT_PX = 260
 
 // Replaces <select>, because its native popup can't be styled. The list is attached to the trigger.
-export function Dropdown({ value, options, ariaLabel, onChange, onOpen, className, disabled }: Props) {
+export function Dropdown({ value, options, ariaLabel, onChange, onOpen, className, disabled, allowReselect }: Props) {
   const [open, setOpen] = useState(false)
   const [openUp, setOpenUp] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
@@ -70,7 +72,7 @@ export function Dropdown({ value, options, ariaLabel, onChange, onOpen, classNam
   const choose = (option: DropdownOption) => {
     if (option.disabled) return
     setOpen(false)
-    if (option.value !== value) onChange(option.value)
+    if (allowReselect || option.value !== value) onChange(option.value)
   }
 
   useMenuDismiss(rootRef, open, disabled, setOpen)

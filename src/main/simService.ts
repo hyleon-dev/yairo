@@ -229,8 +229,8 @@ export class SimService extends EventEmitter {
     this.keep({ type: 'set-director-enabled', enabled })
   }
 
-  focusCameraTarget(target: CameraTarget): void {
-    this.send({ type: 'focus-camera-target', target })
+  focusCameraTarget(target: CameraTarget, groupId: number | null): void {
+    this.send({ type: 'focus-camera-target', target, groupId })
   }
 
   setSimUiHidden(hidden: boolean): void {

@@ -801,6 +801,10 @@ export interface DirectorCamera {
   carIdx: number
   groupId: number
   groups: DirectorCameraGroup[]
+  // Name of the active group if it is not in groups, e.g. "Scenic". null = listed or no name.
+  unlistedGroupName: string | null
+  // Last active group out of groups. -1 = none yet.
+  lastGroupId: number
 }
 
 export interface DirectorBattle {

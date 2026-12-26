@@ -103,7 +103,7 @@ parentPort?.on('message', (command: SimWorkerCommand) => {
       if (!isDriving) source.focusCamera?.(command.carIdx, command.groupId)
       break
     case 'focus-camera-target':
-      if (!isDriving) source.focusCameraTarget?.(command.target)
+      if (!isDriving) source.focusCameraTarget?.(command.target, command.groupId)
       break
     case 'set-sim-ui-hidden':
       if (!isDriving) source.setSimUiHidden?.(command.hidden)

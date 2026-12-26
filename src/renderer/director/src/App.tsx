@@ -146,6 +146,9 @@ export default function App() {
   const simName = simulator ? mControl.simulators[simulator].name : ''
   const camera = frame?.camera && frame.camera.groups.length > 0 ? frame.camera : null
   const cameraLocked = frame?.isDriving === true
+  const isGroupListed = camera?.groups.some((group) => group.id === camera.groupId) ?? true
+  const activeGroupName = camera?.unlistedGroupName ?? m.cameraUnknown
+  const shownGroupId = camera && !isGroupListed ? camera.lastGroupId : camera?.groupId
   const favoriteCar = frame?.cars.find((car) => car.carIdx === state.favoriteCarIdx)
   const focusCamera = camera && !cameraLocked ? (carIdx: number) => api.director.focusCamera(carIdx) : undefined
   const cameraTargets = camera && frame ? availableCameraTargets(frame.sim) : []
@@ -633,6 +636,11 @@ export default function App() {
           actions={
             camera && (
               <>
+                {!isGroupListed && !cameraLocked && camera.lastGroupId >= 0 && (
+                  <span className="director-camera-active" title={m.cameraActiveHint}>
+                    {m.cameraActive(activeGroupName)}
+                  </span>
+                )}
                 {cameraTargets.map((target) => (
                   <button
                     key={target}
@@ -649,8 +657,12 @@ export default function App() {
                   ariaLabel={m.cameraGroup}
                   disabled={cameraLocked}
                   className="director-camera-group"
-                  value={String(camera.groupId)}
-                  options={camera.groups.map((group) => ({ value: String(group.id), label: group.name }))}
+                  allowReselect={!isGroupListed}
+                  value={String(shownGroupId)}
+                  options={[
+                    ...(shownGroupId === -1 ? [{ value: '-1', label: activeGroupName, disabled: true }] : []),
+                    ...camera.groups.map((group) => ({ value: String(group.id), label: group.name }))
+                  ]}
                   onChange={(groupId) => api.director.focusCamera(camera.carIdx, Number(groupId))}
                 />
               </>

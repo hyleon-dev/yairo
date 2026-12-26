@@ -66,7 +66,7 @@ export type SimWorkerCommand =
     | { type: 'set-standings-window'; ahead: number; behind: number; topCount: number }
     | { type: 'set-director-enabled'; enabled: boolean }
     | { type: 'focus-camera'; carIdx: number; groupId: number | null }
-    | { type: 'focus-camera-target'; target: CameraTarget }
+    | { type: 'focus-camera-target'; target: CameraTarget; groupId: number | null }
     | { type: 'set-sim-ui-hidden'; hidden: boolean }
     | { type: 'replay'; command: SimReplayCommand }
     | { type: 'set-battles'; pair: BattlePair | null; focusCarIdx: number | null; trendLaps: number }
