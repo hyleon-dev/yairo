@@ -293,6 +293,7 @@ function appConfig(): AppConfig {
 function publishConfig(): AppConfig {
   const config = appConfig()
   broadcastToAll(IPC.CONFIG_UPDATED, config)
+  sendToWindow(windowManager.directorWindow, IPC.CONFIG_UPDATED, config)
   return config
 }
 
