@@ -1131,10 +1131,18 @@ body.director-window {
   vertical-align: top;
 }
 
+.director-api-fields {
+  margin: 6px 0 0 12px;
+}
+
 /* Long paths wrap instead of widening the panel. */
 .director-api-table code {
   font-family: var(--ui-mono);
   overflow-wrap: anywhere;
+}
+
+.director-api-fields .director-api-table code {
+  white-space: nowrap;
 }
 
 /* --- history ------------------------------------------------------------------- */

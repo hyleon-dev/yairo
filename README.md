@@ -200,6 +200,27 @@ Save several setups per simulator, e.g. one for racing and one for streaming, an
 - Each preset is a file named `<name>.<simulator>.yairo`, e.g. `endurance.iracing.yairo`. The preset menu lists the file of each preset, "Open folder" in the same menu opens the preset folder in the Explorer. You can rename or copy the files there, YAiRO picks up the changes.
 - When you start the new version for the first time, your current settings become the `Default` preset of each simulator
 
+### HTTP API
+
+The overlays can be controlled over HTTP, e.g. from a Stream Deck with [Bitfocus Companion](https://bitfocus.io/companion) ("Generic HTTP" module). Base URL: `http://127.0.0.1:4380/api/overlays`
+
+| Request | Content |
+|---|---|
+| `GET` / `PATCH /<id>` | One overlay: `enabled` and all its options |
+| `GET` / `PATCH` (base URL) | Several overlays at once. The body has the ids with their fields inside. |
+| `GET /preset` | Presets of the active simulator and the active one |
+| `POST /preset/<name>` | Switches the preset, name URL-encoded. Not possible in edit mode. |
+
+- `<id>`: `standings`, `relative`, `telemetry`, `fuel`, `lap-timer`, `incidents` (iRacing), `trackmap`, `tires`, `flags`, `delta-bar`, `damage` (LMU)
+- The JSON body of `PATCH` has only the fields that should change, everything else stays as it is. `GET` shows all fields of an overlay.
+- Switches take `true`, `false` or `"toggle"`. `scale` goes from 0.5 to 2, `opacity` from 0 to 1.
+- Example: `PATCH /relative` with `{"enabled": true, "driversAhead": 5}`
+- A wrong field or value gives an error (`400`) and changes nothing.
+- Changes are saved to the active preset. Position and size can only be changed in edit mode.
+- Tools without `PATCH` can send the same body with `POST`.
+
+The TV Director has [its own API](docs/tv-director/README.md#stream-deck--http-api).
+
 ### Options menu
 
 The "Options" button in the footer of the Control Center opens the app-wide options:

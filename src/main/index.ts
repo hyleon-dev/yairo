@@ -11,7 +11,8 @@ import {checkForUpdate} from './updateChecker'
 import {fetchNews} from './newsService'
 import {DirectorService} from './director/directorService'
 import {DirectorPresets} from './director/directorPresets'
-import {handleDirectorApi} from './director/directorApi'
+import {handleDirectorApi, type SettingsPatches} from './director/directorApi'
+import {handleOverlaysApi, type OverlayChange, type OverlaysApiHost} from './overlaysApi'
 import {ObsService} from './director/obsService'
 import {CarImages} from './director/carImages'
 import {checkEmbedding} from './director/videoFeedCheck'
@@ -252,6 +253,13 @@ function publishDirectorSettings(): DirectorSettings {
   director.refreshTeamCar()
   sendLiveLap(director.getState().liveLapCarIdx)
   return settings
+}
+
+function saveDirectorSettings(patches: SettingsPatches): void {
+  for (const [group, patch] of Object.entries(patches)) {
+    directorPresets().setSettings(group as keyof DirectorSettings, patch)
+  }
+  publishDirectorSettings()
 }
 
 // Director window and OBS graphics. null clears the data, e.g. after a disconnect.
@@ -654,6 +662,11 @@ interface PresetIpcTarget {
   publish: () => PresetState
 }
 
+function activatePreset({manager, onActiveChanged, publish}: PresetIpcTarget, id: string): PresetState {
+  if (manager().activate(id)) onActiveChanged()
+  return publish()
+}
+
 function registerPresetIpc(target: PresetIpcTarget): void {
   const {channels, manager, window: parentWindow, onActiveChanged, publish} = target
 
@@ -671,10 +684,7 @@ function registerPresetIpc(target: PresetIpcTarget): void {
     return publish()
   })
 
-  ipcMain.handle(channels.ACTIVATE, (_evt, id: string) => {
-    if (manager().activate(id)) onActiveChanged()
-    return publish()
-  })
+  ipcMain.handle(channels.ACTIVATE, (_evt, id: string) => activatePreset(target, id))
 
   ipcMain.handle(channels.CREATE, (_evt, name: string) => {
     manager().create(name)
@@ -737,27 +747,52 @@ function registerPresetIpc(target: PresetIpcTarget): void {
   })
 }
 
+const overlayPresetTarget: PresetIpcTarget = {
+  channels: OVERLAY_PRESET_CHANNELS,
+  manager: () => presets.manager,
+  window: () => windowManager.controlWindow,
+  onActiveChanged: applyActivePreset,
+  publish: publishPresets
+}
+
+const directorPresetTarget: PresetIpcTarget = {
+  channels: DIRECTOR_PRESET_CHANNELS,
+  manager: () => directorPresets().manager,
+  window: () => windowManager.directorWindow,
+  onActiveChanged: () => {
+    director.applyPreset()
+    publishDirectorSettings()
+  },
+  publish: publishDirectorPresets
+}
+
 function registerPresetHandlers(): void {
   ipcMain.handle(IPC.OVERLAYS_CENTER, () => centerAllOverlays())
+  registerPresetIpc(overlayPresetTarget)
+  registerPresetIpc(directorPresetTarget)
+}
 
-  registerPresetIpc({
-    channels: OVERLAY_PRESET_CHANNELS,
-    manager: () => presets.manager,
-    window: () => windowManager.controlWindow,
-    onActiveChanged: applyActivePreset,
-    publish: publishPresets
-  })
+function saveOverlayChanges(changes: OverlayChange[]): void {
+  for (const {id, enabled, settings} of changes) {
+    if (enabled !== undefined) presets.setOverlay(id, {enabled})
+    if (Object.keys(settings).length === 0) continue
+    const updated = presets.setSettings(id, settings)
+    broadcastToAll(overlaySettingsChannel(id), updated)
+    sendDriverWindowToSim(id, updated)
+  }
+  if (changes.every(({enabled}) => enabled === undefined)) return
+  syncOverlayWindows()
+  publishConfig()
+}
 
-  registerPresetIpc({
-    channels: DIRECTOR_PRESET_CHANNELS,
-    manager: () => directorPresets().manager,
-    window: () => windowManager.directorWindow,
-    onActiveChanged: () => {
-      director.applyPreset()
-      publishDirectorSettings()
-    },
-    publish: publishDirectorPresets
-  })
+const overlaysApiHost: OverlaysApiHost = {
+  simulator: () => configStore.getGlobal().simulator,
+  overlays: () => presets.overlays(),
+  settings: (id) => presets.settings(id),
+  save: saveOverlayChanges,
+  editMode: () => configStore.getGlobal().editMode,
+  presets: () => presets.state(),
+  activatePreset: (id) => void activatePreset(overlayPresetTarget, id)
 }
 
 // Announce current settings once at startup. Sends them to the worker
@@ -871,27 +906,30 @@ app.whenReady().then(() => {
   syncOverlayWindows()
   sim.start(configStore.getGlobal().simulator)
   if (process.argv.includes(START_DIRECTOR_ARG)) startDirector()
-  overlayServer.setApiHandler((method, url) =>
-    handleDirectorApi(method, url, {
+  overlayServer.setApiHandler((method, url, body) =>
+    handleOverlaysApi(method, url, body, overlaysApiHost) ??
+    handleDirectorApi(method, url, body, {
       state: () => director.getState(),
       frame: () => (director.getState().active ? latestDirectorFrame : null),
       // Without a director start there is no preset file yet, and a state query should not create one.
       settings: () => directorPresetsInstance?.settings() ?? DEFAULT_DIRECTOR_SETTINGS,
       events: () => director.getEvents(),
-      setGraphicOnAir: (id, onAir) => director.setGraphicOnAir(id, onAir),
+      setGraphicsOnAir: (onAir) => director.setGraphicsOnAir(onAir),
       focusCamera: (carIdx) => focusCamera(carIdx),
       focusCameraTarget,
       setSimUiHidden: (hidden) => sim.setSimUiHidden(hidden),
       setBattle: (pair) => director.setBattle(pair),
+      setBattleTrendVisible: (visible) => director.setBattleTrendVisible(visible),
+      setGapsTrendVisible: (visible) => director.setGapsTrendVisible(visible),
       setFocusCar: (carIdx) => director.setFocusCar(carIdx),
       setLowerThirdCar: (carIdx) => director.setLowerThirdCar(carIdx),
       setFavoriteCar: (carIdx) => director.setFavoriteCar(carIdx),
       setPitWindowCar: (carIdx) => director.setPitWindowCar(carIdx),
+      setPitWindowExtra: (sec) => director.setPitWindowExtra(sec),
       setLiveLapCar: (carIdx) => director.setLiveLapCar(carIdx),
       setStintsCar: (carIdx) => director.setStintsCar(carIdx),
       setHistoryCars: (carIdxs) => director.setHistoryCars(carIdxs),
-      toggleRival: (carIdx) => director.toggleRival(carIdx),
-      clearRivals: () => director.clearRivals(),
+      setRivals: (carIdxs) => director.setRivals(carIdxs),
       setCameraHold: (hold) => director.setCameraHold(hold),
       showEvent: (id) => director.showEvent(id),
       replayEvent: (id) => director.replayEvents([id]),
@@ -900,10 +938,9 @@ app.whenReady().then(() => {
       replayLive: () => director.replayLive(),
       mark: () => director.mark(),
       setOverlaysHidden: (hidden) => director.setOverlaysHidden(hidden),
-      setTowerMode: (mode) => {
-        directorPresets().setSettings('tower', {mode})
-        publishDirectorSettings()
-      },
+      saveSettings: saveDirectorSettings,
+      presets: () => directorPresets().manager.state(),
+      activatePreset: (id) => void activatePreset(directorPresetTarget, id),
       setTowerClass: (classId) => director.setTowerClass(classId),
       obs: () => {
         const {state, currentScene, scenes} = obs.getStatus()

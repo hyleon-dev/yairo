@@ -214,6 +214,12 @@ export class DirectorService {
     return this.update({ rivalCarIdxs })
   }
 
+  setRivals(carIdxs: number[]): DirectorState {
+    if (!this.state.active) return this.state
+    const rivalCarIdxs = carIdxs.filter((carIdx) => carIdx !== this.state.favoriteCarIdx).slice(0, MAX_RIVALS)
+    return this.update({ rivalCarIdxs })
+  }
+
   clearRivals(): DirectorState {
     if (!this.state.active) return this.state
     return this.update({ rivalCarIdxs: [] })
@@ -434,9 +440,13 @@ export class DirectorService {
   }
 
   setGraphicOnAir(id: BroadcastGraphicId, onAir: boolean): DirectorState {
-    if (!this.state.active || !isBroadcastGraphicId(id)) return this.state
-    if (id === 'banner' && !onAir) this.clearBanners()
-    const next = { ...this.state.onAir, [id]: onAir }
+    return isBroadcastGraphicId(id) ? this.setGraphicsOnAir({ [id]: onAir }) : this.state
+  }
+
+  setGraphicsOnAir(onAir: Partial<Record<BroadcastGraphicId, boolean>>): DirectorState {
+    if (!this.state.active) return this.state
+    if (onAir.banner === false) this.clearBanners()
+    const next = { ...this.state.onAir, ...onAir }
     this.host.saveOnAir(next)
     return this.update({ onAir: next })
   }

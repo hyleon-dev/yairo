@@ -272,7 +272,7 @@ Mark a car with the star button. Then:
 - It is highlighted yellow in the timing tower and always visible there (can be switched off)
 - It is drawn larger on the track map
 - **Driver gaps follow the favorite** while no focus driver is set (on by default). A focus driver picked with the crosshair button wins.
-- **Camera back to the favorite**: after the set seconds on other cars (0 = off, at least 5), the camera goes back to the favorite. Changing to the favorite yourself stops the countdown. The top bar shows the countdown and a **Hold** button that keeps the camera where it is until you click again (also `POST /camera/hold/on|off|toggle`). No return during a replay or while you drive.
+- **Camera back to the favorite**: after the set seconds on other cars (0 = off, at least 5), the camera goes back to the favorite. Changing to the favorite yourself stops the countdown. The top bar shows the countdown and a **Hold** button that keeps the camera where it is until you click again (also `cameraHold` in the [HTTP API](#general-state)). No return during a replay or while you drive.
 
 ### Team Car graphic
 
@@ -437,42 +437,120 @@ Scene choices are saved in the director preset. Scene buttons can also go on a S
 
 The director can be controlled over HTTP, e.g. from a Stream Deck with [Bitfocus Companion](https://bitfocus.io/companion) ("Generic HTTP" module). Base URL: `http://127.0.0.1:4380/api/director`
 
-Actions use `POST` and only work while the director window is open (otherwise `409`). `GET /state` always works and returns the current state, cars and classes as JSON. Requests from other web pages in a browser are rejected (`403`).
+- `GET` reads values.
+- `PATCH` changes values. The JSON body has only the fields that should change, everything else stays as it is. An empty body changes nothing.
+- `POST` runs an action, e.g. a replay.
 
-| Request | Action |
+Requests only work while the director window is open (otherwise `409`), except `GET /state`, which always works. Requests from other web pages in a browser are rejected (`403`).
+
+| Request | Content |
 |---|---|
-| `GET /state` | State, cars and classes as JSON |
-| `POST /graphic/<id>/<on\|off\|toggle>` | Graphic on or off air. `<id>`: `battle`, `gaps`, `compare`, `laps`, `lowerThird`, `cameraCar`, `classLeaders`, `tower`, `banner`, `sessionBar`, `raceControl`, `trackmap`, `radio`, `pitWindow`, `liveLap`, `onboard`, `videoFeed`, `stints`, `positionChart`, `stintPace`, `conditions`, `teamCar`, `rivals`, `restart`, `replay`, `intro`, `classification` |
-| `POST /camera/<carIdx>` | Camera to a car |
-| `POST /camera/number/<number>` | Camera to a car number |
-| `POST /camera/favorite` | Camera to the favorite car |
-| `POST /camera/<incident\|leader\|exciting>` | Special camera (LMU: only `leader`) |
-| `POST /sim/ui/<show\|hide\|toggle>` | iRacing's own UI (clean feed), iRacing only |
-| `POST /battle?a=<carIdx>&b=<carIdx>` | Battle pair, or `?aNumber=<number>&bNumber=<number>` |
-| `POST /battle/clear` | Clear the battle pair |
-| `POST /battle/closest` | Battle pair = closest battle, in the main class of the tower if it has one, else in the whole field. The max gap and lapped cars setting of the [Close battles](#close-battles) panel apply. |
-| `POST /camera/battle/closest` | Camera to the attacker of the closest battle (same choice as above) |
-| `POST /focus/<carIdx>`, `/focus/number/<number>`, `/focus/clear` | Driver for the driver gaps graphic |
-| `POST /favorite/<carIdx>`, `/favorite/number/<number>`, `/favorite/clear` | Favorite car |
-| `POST /rival/<carIdx>`, `/rival/number/<number>`, `/rival/clear` | Adds or removes a rival of the favorite (up to 3) |
-| `POST /camera/hold/<on\|off\|toggle>` | Holds the camera, no return to the favorite |
-| `POST /livelap/<carIdx>`, `/livelap/number/<number>`, `/livelap/clear` | Car of the live lap graphic, `clear` = the camera car |
-| `POST /pitwindow/<carIdx>`, `/pitwindow/number/<number>`, `/pitwindow/clear` | Car of the pit window prediction, `clear` = the favorite car |
-| `POST /stints/<carIdx>`, `/stints/number/<number>`, `/stints/clear` | Car of the stint history, `clear` = the favorite car |
-| `POST /history/<carIdx,carIdx>`, `/history/number/<nr,nr>`, `/history/auto` | Cars of the history charts (up to 6, the first is the Stint Pace car), `auto` = automatic choice |
-| `POST /lowerthird/<carIdx>`, `/lowerthird/number/<number>`, `/lowerthird/clear` | Driver of the lower third |
+| `GET` / `PATCH /graphic/<id>` | [One graphic](#graphics-fields): on air and all its settings |
+| `GET` / `PATCH /graphic` | Several graphics at once. The body has the ids with their fields inside. |
+| `GET` / `PATCH /settings` | [Settings that belong to no single graphic](#general-settings) |
+| `GET /state` | Current state: graphics on air, general state, camera car, banner, replay, OBS, pit window and live lap data |
+| `PATCH /state` | [Favorite, rivals and general switches](#general-state) |
+| `GET /cars` | Cars and classes with `carIdx` and `classId` |
+| `GET /events` | Event log, newest first |
+| `GET /preset` | Director presets and the active one |
+| `POST /preset/<name>` | Switches the director preset, name URL-encoded. If two presets have the same name, use the `id` from `GET /preset`. |
+| `POST /camera` | [Camera](#camera) to a car or a special target |
 | `POST /event/latest/show` | Newest event into the banner |
-| `POST /replay/event/<id>` | Event as instant replay (iRacing). `GET /state` lists the ids of the last 10 events under `events`. |
+| `POST /replay/event/<id>` | Event as instant replay (iRacing), `<id>` from `GET /events` |
 | `POST /replay/latest` | Newest event that can be replayed |
 | `POST /replay/highlights` | Plays all ticked events one after the other |
 | `POST /replay/mark` | Mark for the current moment and the car on camera |
 | `POST /replay/live` | Stops the replay, back to live |
-| `POST /overlays/<show\|hide\|toggle>` | Normal overlays |
-| `POST /tower/mode/<next\|interval\|gap\|last\|best\|pits\|positions\|tires\|p2p\|energy>` | Tower value |
-| `POST /tower/class/<next\|classId>` | Tower main class |
 | `POST /obs/scene/<name>` | OBS scene on air, name URL-encoded (`Race%20Cam`). Error 409 if OBS is not connected or has no such scene. `GET /state` lists the scenes under `obs`. |
 
-`carIdx` and `classId` are listed in `GET /state`. With car numbers you don't need them.
+The normal overlays have [their own API](../../README.md#http-api).
+
+### Examples
+
+| Goal | Request | Body |
+|---|---|---|
+| Tower on air with gaps and 15 rows | `PATCH /graphic/tower` | `{"onAir": true, "mode": "gap", "maxRows": 15}` |
+| One button for on and off | `PATCH /graphic/battle` | `{"onAir": "toggle"}` |
+| Next tower value | `PATCH /graphic/tower` | `{"mode": "next"}` |
+| Closest battle on air, lower third off | `PATCH /graphic` | `{"battle": {"cars": "closest", "onAir": true}, "lowerThird": {"onAir": false}}` |
+| Live lap of car 7, then back to the camera car | `PATCH /graphic/liveLap` | `{"car": "7"}`, then `{"car": null}` |
+| Hide or show the normal overlays | `PATCH /state` | `{"overlaysHidden": "toggle"}` |
+| Banner for 8 seconds | `PATCH /settings` | `{"events": {"bannerSec": 8}}` |
+| Camera to the closest battle | `POST /camera` | `{"target": "closestBattle"}` |
+
+### Values
+
+- **Switches** take `true`, `false` or `"toggle"`.
+- **Choices** take one of their values or `"next"`.
+- **Cars** are car numbers as text, e.g. `"7"`. If two cars have the same number, use `{"carIdx": 3}` with the `carIdx` from `GET /cars`.
+- `null` clears a car or sets it back to automatic.
+- **A wrong field or value** gives an error (`400`, unknown car `404`) that names the problem. Then nothing of the body is changed.
+- The answer has the names of the changed fields under `changed` and the values after it under `current`.
+- Changes are saved in the active director preset, like in the director window. Cars, trend lines, the main class, `extraSec` and the general state except `overlaysHidden` are not part of the preset.
+- Tools without `PATCH` can send the same body with `POST`.
+
+### Graphics fields
+
+Every graphic has `onAir`, `alignX` (`left`, `center`, `right`) and `alignY` (`top`, `middle`, `bottom`). `lowerThird`, `battle`, `compare`, `cameraCar`, `onboard` and `classification` also have the switches `carImage` and `helmetImage`. The director window lists all fields with their allowed values under **Setup**.
+
+| `<id>` | More fields |
+|---|---|
+| `battle` | `cars` (two cars, `"closest"` or `null`), `trend`, `trendLaps` |
+| `compare` | `cars` as in `battle` |
+| `laps` | `cars` as in `battle`, `lapCount` |
+| `gaps` | `car`, `trend`, `followFavorite`, `trendLaps` |
+| `lowerThird` | `car` (not used with `followCamera`), `followCamera`, `showSec`, `showDriverChange`, `driverChangeSec` |
+| `tower` | `mode` (`interval`, `gap`, `last`, `best`, `pits`, `positions`, `tires`, `p2p`, `energy`), `classId` (main class, `"next"`, `null` = strongest), `classView` (`mixed`, `single`), `maxRows`, `otherClassCars`, `classRotation`, `classRotationSec`, `sof`, `elapsed`, `lapsToGo`, `lapsToGoFrom`, `lapFlyout`, `lapFlyoutSec`, `teamNames`, `replayBadge`, `header` |
+| `sessionBar` | `raceClock`, `timeOfDay`, `sunTimes`, `hoursFrom`, `lapsToGo`, `lapsToGoFrom`, `replayBadge` |
+| `trackmap` | `directionArrows`, `pitGhost` |
+| `pitWindow` | `car` (`null` = favorite), `extraSec` |
+| `liveLap` | `car` (`null` = camera car), `reference` (`class`, `own`), `holdSec` |
+| `onboard` | `speedUnit` (`kph`, `mph`) |
+| `videoFeed` | `showName`, `keepConnected` |
+| `stints` | `car` (`null` = favorite), `minDriveMin`, `maxDriveMin` |
+| `positionChart` | `cars` (up to 6, `null` = automatic), `axis` (`laps`, `time`) |
+| `stintPace` | `cars` as in `positionChart`, the first is the Stint Pace car |
+| `rivals` | `effectiveGap` |
+| `cameraCar`, `classLeaders`, `banner`, `raceControl`, `radio`, `conditions`, `teamCar`, `restart`, `replay`, `intro`, `classification` | None |
+
+Some values belong to several graphics and change for all of them: the battle pair (`battle`, `compare`, `laps`), the history cars (`positionChart`, `stintPace`), `trendLaps` (`battle`, `gaps`), `lapsToGo`, `lapsToGoFrom` and `replayBadge` (`tower`, `sessionBar`). One request can't set them to different values.
+
+`"closest"` looks in the main class of the tower if it has one, else in the whole field. The max gap and lapped cars setting of the [Close battles](#close-battles) panel apply.
+
+### General state
+
+| Field | Meaning |
+|---|---|
+| `favorite` | Favorite car, `null` = none |
+| `rivals` | Rivals of the favorite, up to 3, `[]` = none. The list replaces the old one. |
+| `cameraHold` | Holds the camera, no return to the favorite |
+| `overlaysHidden` | Hides the normal overlays |
+| `simUiHidden` | Hides iRacing's own UI (clean feed), iRacing only |
+
+### Camera
+
+The body has either a car, `{"car": "7"}`, or a target, `{"target": "favorite"}`.
+
+| `target` | Camera to |
+|---|---|
+| `favorite` | Favorite car |
+| `closestBattle` | Attacker of the closest battle |
+| `leader` | Leader |
+| `incident`, `exciting` | Incident, most exciting car (iRacing only) |
+
+### General settings
+
+The body has groups with their settings inside, e.g. `{"events": {"pit": "auto"}, "graphics": {"accentColor": "#2ec4b6"}}`. `GET /settings` shows all of them with the current values.
+
+| Group | Settings |
+|---|---|
+| `graphics` | Accent color of the graphics |
+| `camera` | Default camera group per simulator |
+| `battleFinder` | Close battles list |
+| `favorite` | Events of the favorite, tower highlight, camera return |
+| `events` | Mode of each event type (`auto`, `suggest`, `off`), filters, banner time |
+| `replay` | Length, slow motion and lower third of instant replays |
+| `obs` | Scenes the director switches |
 
 ## Differences between iRacing and LMU
 

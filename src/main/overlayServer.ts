@@ -3,12 +3,26 @@ import { readFile } from 'fs/promises'
 import { extname, resolve, sep } from 'path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { is } from './utils'
+import type { ApiResponse } from './api'
 import { DIRECTOR_CHANNEL_PREFIX, OVERLAY_SERVER_PORT, WS_SCOPE_PARAM } from '../shared/types'
 import { IMAGE_CACHE_ROUTE } from './director/carImages'
 
 const PORT = OVERLAY_SERVER_PORT
 
-export type ApiHandler = (method: string, url: URL) => { status: number; body: unknown } | null
+export type ApiHandler = (method: string, url: URL, body: string) => ApiResponse | null
+
+const API_BODY_LIMIT = 64 * 1024
+
+// null = too large. Reads to the end anyway, so the answer still gets through.
+async function readBody(req: IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length
+    if (size <= API_BODY_LIMIT) chunks.push(chunk)
+  }
+  return size > API_BODY_LIMIT ? null : Buffer.concat(chunks).toString('utf8')
+}
 
 // Browsers send an Origin header, tools like Companion or curl do not.
 // Blocks other web pages from calling the API or reading the live data through the user's browser.
@@ -109,9 +123,7 @@ export class OverlayServer {
     const url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`)
 
     if (url.pathname.startsWith('/api/')) {
-      const result = isForeignOrigin(req)
-        ? { status: 403, body: { ok: false, error: 'foreign origin' } }
-        : (this.apiHandler?.(req.method ?? 'GET', url) ?? { status: 404, body: { ok: false, error: 'not found' } })
+      const result = await this.handleApi(req, url)
       res.writeHead(result.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(result.body))
       return
@@ -154,6 +166,19 @@ export class OverlayServer {
     }
 
     await this.serveStatic(url.pathname, res)
+  }
+
+  private async handleApi(req: IncomingMessage, url: URL): Promise<ApiResponse> {
+    const failed = (status: number, error: string): ApiResponse => ({ status, body: { ok: false, error } })
+    if (isForeignOrigin(req)) return failed(403, 'foreign origin')
+    let body: string | null
+    try {
+      body = await readBody(req)
+    } catch {
+      return failed(400, 'request aborted')
+    }
+    if (body === null) return failed(413, 'body too large')
+    return this.apiHandler?.(req.method ?? 'GET', url, body) ?? failed(404, 'not found')
   }
 
   // Nothing is prebuilt in dev mode. electron-vite's Vite dev server

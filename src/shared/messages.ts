@@ -689,7 +689,9 @@ export const messages = {
     apiHint:
       'Control the director from a Stream Deck, e.g. with Bitfocus Companion ("Generic HTTP"). ' +
       'Actions use POST and only work while this window is open. GET …/state returns the current state as JSON.',
-    apiEndpoints: 'Available actions',
+    apiEndpoints: 'Requests',
+    apiFields: 'Body fields',
+    apiFieldsHint: 'Send only the fields that should change. Everything else stays as it is.',
     eventsHeading: 'Events',
     eventsHint:
       'Detected race events, newest first. "Show" puts an event into the event banner graphic, ' +
