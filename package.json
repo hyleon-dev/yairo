@@ -4,6 +4,7 @@
   "description": "Yet Another iRacing Overlay",
   "main": "out/main/index.js",
   "author": "hyLeon",
+  "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",

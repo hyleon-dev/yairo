@@ -2,7 +2,7 @@
 
 Overlays for iRacing and Le Mans Ultimate that you place anywhere on your screen, for driving or for your stream. Every overlay also runs in a browser or as an OBS browser source.
 
-Free and open source. No account, no cloud.
+Free and [open source](#license). No account, no cloud.
 
 <!-- Title image: in-game screenshot with several overlays, 1600 × 900, e.g. media/hero.png (npm run dev:document hides real driver names) -->
 
@@ -460,9 +460,13 @@ tag. The tag name decides what you get:
 The workflow runs the typecheck and the tests, syncs the version in
 `package.json` to the tag and builds the Windows installer. If a step fails,
 nothing is published. The release contains the installer, its checksum
-(`SHA256SUMS.txt`) and a changelog from the commit messages, grouped into
-Added/Changed/Fixed/Removed/Other by the first word of the commit subject.
-Commits that only change docs or tooling are left out.
+(`SHA256SUMS.txt`) and a changelog from the commit messages.
+
+Every line of a commit message that starts with `- ` is one entry of the
+changelog. The first word (`added`, `changed`, `fixed`, `removed`, ...) decides
+the group. The title of a commit is only used if it has no such lines. Entries
+about tests or documentation and commits that only change docs or tooling are
+left out.
 
 A normal release lists all changes since the last normal release. After it is
 published, all pre-releases (release entry and git tag) are deleted.
@@ -561,3 +565,24 @@ High-priority news open as a modal, others show as a banner. A news can link
 to a release, e.g. to a pre-release first and to the final release
 automatically once that is out. The fields and their behavior are described in
 the [`news` branch README](https://github.com/hyleon-dev/yairo/blob/news/README.md).
+
+## License
+
+The code of YAiRO is licensed under the [GNU General Public License v3.0](LICENSE).
+You can use, change and share it. If you share a changed version, you must
+publish its source code under the same license.
+
+The license does not cover content of others:
+
+- Track maps of iRacing
+- Logos of the car manufacturers
+- Default image of the setup cover, a screenshot of Forza Horizon 6
+- Names and trademarks, e.g. iRacing and Le Mans Ultimate
+
+They belong to their owners. YAiRO is not affiliated with or endorsed by them.
+
+Forza Horizon 6 © Microsoft Corporation. The setup cover image of YAiRO was
+created under Microsoft's
+["Game Content Usage Rules"](https://www.xbox.com/en-US/developers/rules) using
+assets from Forza Horizon 6, and it is not endorsed by or affiliated with
+Microsoft.

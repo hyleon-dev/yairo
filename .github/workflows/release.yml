@@ -119,10 +119,10 @@ jobs:
       # We commit directly to master (no PRs), so GitHub's own
       # generate_release_notes feature (PR-based) would come up empty -
       # build the changelog straight from commit messages since the
-      # previous tag instead. Commits are grouped by the leading word of
-      # their subject (our own loose convention, e.g. "added ...",
-      # "fixed ..."), Keep-a-Changelog style - anything that doesn't match
-      # a known keyword falls into "Other". A real release
+      # previous tag instead. Each "- ..." line of a commit is one entry, the
+      # title is only used if there are none. Entries are grouped by their
+      # first word ("added ...", "fixed ..."), Keep-a-Changelog style. Anything
+      # that doesn't match a known keyword falls into "Other". A real release
       # skips pre-release tags and lists everything since the last real one.
       - name: Build changelog from commits since last tag
         id: changelog
@@ -141,35 +141,50 @@ jobs:
           is_docs_only_commit() {
             local files
             files=$(git diff-tree --no-commit-id --name-only -r "$1")
-            [ -n "$files" ] && ! grep -qvE '^(README\.md|docs/|media/|\.github/|\.gitignore$|tsconfig(\.\w+)?\.json$|electron\.vite\.config\.ts$|scripts/)' <<< "$files"
+            [ -n "$files" ] && ! grep -qvE '^(README\.md|LICENSE$|docs/|media/|\.github/|\.gitignore$|tsconfig(\.\w+)?\.json$|electron\.vite\.config\.ts$|scripts/)' <<< "$files"
           }
 
           added=() changed=() fixed=() removed=() other=()
 
-          while IFS=$'\t' read -r hash subject || [ -n "$hash" ]; do
-            is_docs_only_commit "$hash" && continue
+          # Prints one entry per line. Wrapped lines are joined, "\r" comes from Windows editors.
+          entries_of_commit() {
+            local message entries
+            message=$(git log -1 --format=%B "$1" | tr -d '\r')
+            entries=$(awk '
+              /^- /             { if (entry) print entry; entry = substr($0, 3); next }
+              /^[ \t]+[^ \t]/   { if (entry) { sub(/^[ \t]+/, ""); entry = entry " " $0 } next }
+                                { if (entry) print entry; entry = "" }
+              END               { if (entry) print entry }
+            ' <<< "$message")
+            echo "${entries:-$(head -n 1 <<< "$message")}"
+          }
 
-            # Some commit messages here already start with "- ", strip it
-            # before inspecting the leading word.
-            entry="${subject#- }"
-            keyword=$(echo "$entry" | cut -d' ' -f1 | tr '[:upper:]' '[:lower:]')
-            case "$keyword" in
-              added) added+=("$entry") ;;
-              adjusted|changed|replaced|remade|updated) changed+=("$entry") ;;
-              fixed) fixed+=("$entry") ;;
-              removed) removed+=("$entry") ;;
-              *) other+=("$entry") ;;
-            esac
-          done < <(git log "$range" --reverse --no-merges --pretty=format:'%H%x09%s')
+          # Users do not need these in the changelog.
+          internal='^((added|updated) (more )?(vitest )?tests|(updated|rewrote) README|(added|updated) .*documentation$)'
+
+          while read -r hash; do
+            if is_docs_only_commit "$hash"; then continue; fi
+
+            while read -r entry; do
+              if [[ -z "$entry" || "$entry" =~ $internal ]]; then continue; fi
+              keyword=$(cut -d' ' -f1 <<< "$entry" | tr '[:upper:]' '[:lower:]')
+              case "$keyword" in
+                added|implemented|new) added+=("$entry") ;;
+                adjusted|changed|merged|moved|redesigned|renamed|reordered|replaced|remade|reworked|rewrote|updated) changed+=("$entry") ;;
+                fixed) fixed+=("$entry") ;;
+                removed) removed+=("$entry") ;;
+                *) other+=("$entry") ;;
+              esac
+            done < <(entries_of_commit "$hash")
+          done < <(git rev-list --reverse --no-merges "$range")
 
           print_section() {
             local title="$1"
             shift
             if [ "$#" -gt 0 ]; then
               echo "### $title"
-              for entry in "$@"; do
-                printf -- '- %s\n' "$entry"
-              done
+              # Escaped, or GitHub reads "<id>" as HTML and "_" as italics.
+              printf -- '- %s\n' "$@" | sed 's/[<*_]/\\&/g'
               echo
             fi
           }
