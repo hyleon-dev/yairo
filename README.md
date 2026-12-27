@@ -576,13 +576,6 @@ The license does not cover content of others:
 
 - Track maps of iRacing
 - Logos of the car manufacturers
-- Default image of the setup cover, a screenshot of Forza Horizon 6
 - Names and trademarks, e.g. iRacing and Le Mans Ultimate
 
 They belong to their owners. YAiRO is not affiliated with or endorsed by them.
-
-Forza Horizon 6 © Microsoft Corporation. The setup cover image of YAiRO was
-created under Microsoft's
-["Game Content Usage Rules"](https://www.xbox.com/en-US/developers/rules) using
-assets from Forza Horizon 6, and it is not endorsed by or affiliated with
-Microsoft.
