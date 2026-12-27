@@ -12,6 +12,10 @@ export interface RgbColor {
 
 const HEX_RE = /^#?([0-9a-f]{6})$/i
 
+export function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+}
+
 export function hexToRgb(hex: string): RgbColor {
   const match = HEX_RE.exec(hex)
   if (!match) return { r: 0, g: 0, b: 0 }

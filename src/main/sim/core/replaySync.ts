@@ -75,10 +75,13 @@ function nullIfNaN(value: number): number | null {
 export class ReplayRecorder {
   private fine: RecordEntry[] = []
   private coarse: RecordEntry[] = []
+  // Coarse entries at the start of the list that are already saved.
+  private savedCount = 0
 
   reset(): void {
     this.fine = []
     this.coarse = []
+    this.savedCount = 0
   }
 
   record(frame: DirectorFrame): void {
@@ -115,7 +118,10 @@ export class ReplayRecorder {
     const lastCoarse = this.coarse[this.coarse.length - 1]
     if (!lastCoarse || timeSec - lastCoarse.timeSec >= COARSE_INTERVAL_SEC) {
       this.coarse.push(entry)
-      if (this.coarse.length > MAX_COARSE) this.coarse.shift()
+      if (this.coarse.length > MAX_COARSE) {
+        this.coarse.shift()
+        this.savedCount = Math.max(0, this.savedCount - 1)
+      }
     }
   }
 
@@ -213,10 +219,13 @@ export class ReplayRecorder {
     return cars.sort((a, b) => key(a) - key(b))
   }
 
-  exportState(): ReplayRecordState {
+  // Entries since the last call. The saved file only grows (director/sessionFileStore.ts).
+  takeNewEntries(): ReplayRecordState {
+    const entries = this.coarse.slice(this.savedCount)
+    this.savedCount = this.coarse.length
     return {
       fields: F,
-      entries: this.coarse.map((entry) => ({
+      entries: entries.map((entry) => ({
         timeSec: entry.timeSec,
         session: { ...entry.session },
         cars: Buffer.from(entry.cars.buffer, entry.cars.byteOffset, entry.cars.byteLength).toString('base64')
@@ -231,6 +240,8 @@ export class ReplayRecorder {
     const saved: RecordEntry[] = []
     for (const entry of state.entries) {
       if (typeof entry.timeSec !== 'number' || entry.timeSec >= firstLive || typeof entry.cars !== 'string') continue
+      // An entry can be saved twice.
+      if (saved.length > 0 && entry.timeSec <= saved[saved.length - 1].timeSec) continue
       const bytes = Buffer.from(entry.cars, 'base64')
       const all = new Float32Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 4))
       const rows: number[] = []
@@ -239,7 +250,10 @@ export class ReplayRecorder {
       rows.forEach((row, i) => cars.set(all.subarray(row * F, row * F + F), i * F))
       saved.push({ timeSec: entry.timeSec, session: entry.session, cars })
     }
-    this.coarse = [...saved, ...this.coarse].slice(-MAX_COARSE)
+    const all = [...saved, ...this.coarse]
+    const dropped = Math.max(0, all.length - MAX_COARSE)
+    this.coarse = all.slice(dropped)
+    this.savedCount = Math.max(0, this.savedCount + saved.length - dropped)
   }
 }
 

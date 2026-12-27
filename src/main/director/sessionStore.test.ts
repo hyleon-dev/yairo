@@ -1,22 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DirectorFrame } from '../../shared/director'
 import type { DirectorTrackingData, DirectorTrackingExport } from '../sim/core/director'
 import type { DirectorMainData } from './directorService'
-import {
-  parseSavedSession,
-  restoreRejection,
-  SESSION_FILE_VERSION,
-  SessionPersistence,
-  sessionFileName,
-  type SavedDirectorSession,
-  type SessionFiles
-} from './sessionStore'
+import { SESSION_FILE_VERSION } from '../sessionFiles'
+import { parseSavedSession, SessionPersistence, type SavedDirectorSession, type SessionFiles } from './sessionStore'
 
 const HOUR_MS = 60 * 60 * 1000
 const NOW = 1_800_000_000_000
 
-const cars = (count: number, numberOf = (i: number) => String(i + 1)) =>
-  Array.from({ length: count }, (_, i) => ({ carIdx: i, carNumber: numberOf(i) }))
+const cars = (count: number) => Array.from({ length: count }, (_, i) => ({ carIdx: i, carNumber: String(i + 1) }))
 
 const workerData = (): DirectorTrackingData => ({
   pitStops: [[1, 2]],
@@ -48,46 +40,6 @@ const saved = (patch: Partial<SavedDirectorSession> = {}): SavedDirectorSession 
   ...patch
 })
 
-const current = { sim: 'lmu', sessionKey: 'Monza|10|-none-', sessionTimeSec: 4000, cars: cars(10) }
-
-const shouldRestore = (...args: Parameters<typeof restoreRejection>) => restoreRejection(...args) === null
-
-describe('restoreRejection', () => {
-  it('restores the same session after a crash', () => {
-    expect(shouldRestore(saved(), current, NOW)).toBe(true)
-  })
-
-  it('rejects a restart or new event with the same key (time is smaller)', () => {
-    expect(shouldRestore(saved(), { ...current, sessionTimeSec: 2 }, NOW)).toBe(false)
-  })
-
-  it('restores at the same session time, LMU stops the time while paused', () => {
-    expect(shouldRestore(saved(), { ...current, sessionTimeSec: 3600 }, NOW)).toBe(true)
-  })
-
-  it('rejects old files, other keys, other sims and other versions', () => {
-    expect(shouldRestore(saved({ savedAt: NOW - 27 * HOUR_MS }), current, NOW)).toBe(false)
-    expect(shouldRestore(saved({ sessionKey: 'other' }), current, NOW)).toBe(false)
-    expect(shouldRestore(saved({ sim: 'iracing' }), current, NOW)).toBe(false)
-    expect(shouldRestore(saved({ version: SESSION_FILE_VERSION + 1 }), current, NOW)).toBe(false)
-  })
-
-  it('needs 80 % of the saved cars with the same number', () => {
-    const twoChanged = cars(10, (i) => (i < 2 ? `x${i}` : String(i + 1)))
-    const threeChanged = cars(10, (i) => (i < 3 ? `x${i}` : String(i + 1)))
-    expect(shouldRestore(saved(), { ...current, cars: twoChanged }, NOW)).toBe(true)
-    expect(shouldRestore(saved(), { ...current, cars: threeChanged }, NOW)).toBe(false)
-  })
-})
-
-describe('sessionFileName', () => {
-  it('makes a safe name that differs per key', () => {
-    const a = sessionFileName('lmu', 'Autodromo Nazionale Monza|10|-none-')
-    expect(a).toMatch(/^lmu-autodromo-nazionale-monza-10-none-[0-9a-f]{8}\.json$/)
-    expect(sessionFileName('lmu', 'Autodromo Nazionale Monza|10|none')).not.toBe(a)
-  })
-})
-
 describe('parseSavedSession', () => {
   it('reads a saved file and rejects broken ones', () => {
     expect(parseSavedSession(JSON.stringify(saved()))).toEqual(saved())
@@ -98,7 +50,10 @@ describe('parseSavedSession', () => {
 
 class MemoryFiles implements SessionFiles {
   docs = new Map<string, SavedDirectorSession>()
-  load(sim: string, key: string) {
+  get(key = 'Monza|10|-none-') {
+    return this.docs.get(`lmu/${key}`) ?? null
+  }
+  async load(sim: string, key: string) {
     return this.docs.get(`${sim}/${key}`) ?? null
   }
   save(doc: SavedDirectorSession) {
@@ -112,11 +67,11 @@ class MemoryFiles implements SessionFiles {
   }
 }
 
-const frame = (timeSec: number, carCount = 10): DirectorFrame =>
+const frame = (timeSec: number, carCount = 10, sessionKey = 'Monza|10|-none-'): DirectorFrame =>
   ({
     sim: 'lmu',
     isReplay: false,
-    session: { sessionKey: 'Monza|10|-none-', timeSec },
+    session: { sessionKey, timeSec },
     cars: cars(carCount)
   }) as unknown as DirectorFrame
 
@@ -127,51 +82,97 @@ const trackingState = (timeSec: number): DirectorTrackingExport => ({
   data: workerData()
 })
 
+const loaded = () => new Promise((resolve) => setImmediate(resolve))
+
 function setup() {
   const files = new MemoryFiles()
-  const restored: SavedDirectorSession[] = []
+  const restored: { saved: SavedDirectorSession; workerOnly: boolean }[] = []
+  const sessionChanged = vi.fn()
   const persistence = new SessionPersistence(
     files,
-    { exportMain: mainData, restore: (doc) => restored.push(doc), sessionChanged: () => {} },
+    { exportMain: mainData, restore: (saved, workerOnly) => restored.push({ saved, workerOnly }), sessionChanged },
     () => NOW
   )
-  return { files, restored, persistence }
+  return { files, restored, persistence, sessionChanged }
 }
 
 describe('SessionPersistence', () => {
-  it('restores at the first frame of the session, once', () => {
+  it('restores at the first frame of the session, once', async () => {
     const { files, restored, persistence } = setup()
     files.save(saved())
     persistence.handleFrame(frame(4000))
     persistence.handleFrame(frame(4001))
-    expect(restored).toHaveLength(1)
+    await loaded()
+    persistence.handleFrame(frame(4002))
+    await loaded()
+    expect(restored).toEqual([{ saved: saved(), workerOnly: false }])
   })
 
-  it('waits for a frame with cars before the check and does not save until then', () => {
+  it('waits for a frame with cars before the check and does not save until then', async () => {
     const { files, restored, persistence } = setup()
     files.save(saved())
     persistence.handleFrame(frame(4000, 0))
     persistence.handleTrackingState('lmu', trackingState(4000))
-    expect(files.load('lmu', 'Monza|10|-none-')?.sessionTimeSec).toBe(3600)
+    expect(files.get()?.sessionTimeSec).toBe(3600)
     persistence.handleFrame(frame(4001))
+    persistence.handleTrackingState('lmu', trackingState(4001))
+    expect(files.get()?.sessionTimeSec).toBe(3600)
+    await loaded()
     expect(restored).toHaveLength(1)
   })
 
-  it('checks again after a restart and saves with the main part', () => {
+  it('drops the data of a session that ended while it was loading', async () => {
     const { files, restored, persistence } = setup()
     files.save(saved())
     persistence.handleFrame(frame(4000))
-    persistence.handleFrame(frame(0))
-    expect(restored).toHaveLength(1)
-    persistence.handleTrackingState('lmu', trackingState(60))
-    expect(files.load('lmu', 'Monza|10|-none-')).toMatchObject({ sessionTimeSec: 60, savedAt: NOW, main: mainData() })
+    persistence.handleFrame(frame(5, 10, 'Spa|10|-none-'))
+    await loaded()
+    expect(restored).toHaveLength(0)
   })
 
-  it('deletes the file of the current session on discard', () => {
+  it('checks again after a restart and saves with the main part', async () => {
+    const { files, restored, persistence } = setup()
+    files.save(saved())
+    persistence.handleFrame(frame(4000))
+    await loaded()
+    persistence.handleFrame(frame(0))
+    await loaded()
+    expect(restored).toHaveLength(1)
+    persistence.handleTrackingState('lmu', trackingState(60))
+    expect(files.get()).toMatchObject({ sessionTimeSec: 60, savedAt: NOW, main: mainData() })
+  })
+
+  it('restores only the worker after its crash', async () => {
+    const { files, restored, persistence, sessionChanged } = setup()
+    persistence.handleFrame(frame(4000))
+    await loaded()
+    persistence.handleTrackingState('lmu', trackingState(4060))
+    persistence.workerCrashed()
+    sessionChanged.mockClear()
+    persistence.handleFrame(frame(4100))
+    await loaded()
+    expect(restored).toMatchObject([{ workerOnly: true, saved: { sessionTimeSec: 4060 } }])
+    expect(sessionChanged).not.toHaveBeenCalled()
+    expect(files.get()).not.toBeNull()
+  })
+
+  it('restores everything if another session runs after the crash', async () => {
+    const { files, restored, persistence } = setup()
+    files.save(saved({ sessionKey: 'Spa|10|-none-' }))
+    persistence.handleFrame(frame(4000))
+    await loaded()
+    persistence.workerCrashed()
+    persistence.handleFrame(frame(4100, 10, 'Spa|10|-none-'))
+    await loaded()
+    expect(restored).toMatchObject([{ workerOnly: false }])
+  })
+
+  it('deletes the file of the current session on discard', async () => {
     const { files, persistence } = setup()
     files.save(saved())
     persistence.handleFrame(frame(4000))
+    await loaded()
     persistence.discard()
-    expect(files.load('lmu', 'Monza|10|-none-')).toBeNull()
+    expect(files.get()).toBeNull()
   })
 })

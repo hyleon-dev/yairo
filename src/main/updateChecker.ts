@@ -1,6 +1,7 @@
 import type { UpdateStatus } from '../shared/types'
+import { GITHUB_REPO } from '../shared/links'
+import { fetchRemoteText } from './remoteText'
 
-const GITHUB_REPO = 'hyleon-dev/yairo'
 const LATEST_RELEASE_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`
 const RELEASES_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`
 const GITHUB_HEADERS = { 'User-Agent': 'YAiRO-UpdateChecker', Accept: 'application/vnd.github+json' }
@@ -36,10 +37,10 @@ export function isNewerVersion(latest: string, current: string): boolean {
 // just mean "no update available". This is a non-critical convenience feature.
 export async function checkForUpdate(currentVersion: string): Promise<UpdateStatus> {
   try {
-    const res = await fetch(LATEST_RELEASE_URL, { headers: GITHUB_HEADERS })
-    if (!res.ok) return { available: false, currentVersion }
+    const text = await fetchRemoteText(LATEST_RELEASE_URL, GITHUB_HEADERS)
+    if (text === null) return { available: false, currentVersion }
 
-    const data = (await res.json()) as { tag_name?: string; html_url?: string }
+    const data = JSON.parse(text) as { tag_name?: string; html_url?: string }
     if (!data.tag_name || !data.html_url) return { available: false, currentVersion }
 
     const latestVersion = data.tag_name.replace(/^v/, '')
@@ -57,10 +58,10 @@ export async function checkForUpdate(currentVersion: string): Promise<UpdateStat
 // Newest 30 published releases incl. pre-releases. Empty on any error.
 export async function fetchReleases(): Promise<Release[]> {
   try {
-    const res = await fetch(RELEASES_URL, { headers: GITHUB_HEADERS })
-    if (!res.ok) return []
+    const text = await fetchRemoteText(RELEASES_URL, GITHUB_HEADERS)
+    if (text === null) return []
 
-    const data = (await res.json()) as { tag_name?: string; html_url?: string; prerelease?: boolean }[]
+    const data = JSON.parse(text) as { tag_name?: string; html_url?: string; prerelease?: boolean }[]
     if (!Array.isArray(data)) return []
     return data
       .filter((r) => typeof r.tag_name === 'string' && typeof r.html_url === 'string')

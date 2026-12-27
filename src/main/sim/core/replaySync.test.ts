@@ -143,11 +143,32 @@ describe('ReplayRecorder', () => {
     saved.record(frame(10, [car(1, 1, 0.5), car(2, 2, 0.4)]))
     const recorder = new ReplayRecorder()
     recorder.record(frame(100, [car(1, 1, 0.5), car(2, 2, 0.4)]))
-    recorder.importState(saved.exportState(), (carIdx) => carIdx === 1)
+    recorder.importState(saved.takeNewEntries(), (carIdx) => carIdx === 1)
     expect(recorder.oldestSec()).toBe(10)
     const shown = recorder.displayFrame(frame(200, [car(2, 1, 0.9), car(1, 2, 0.8)]), 12)
     expect(shown.cars.find((entry) => entry.carIdx === 1)?.lapDistPct).toBeCloseTo(0.5)
     // Car 2 has no saved row, so it keeps its live values.
     expect(shown.cars.find((entry) => entry.carIdx === 2)?.lapDistPct).toBeCloseTo(0.9)
+  })
+
+  it('hands out every entry once, also after a restore', () => {
+    const times = (recorder: ReplayRecorder) => recorder.takeNewEntries().entries.map((entry) => entry.timeSec)
+    const first = new ReplayRecorder()
+    for (const t of [0, 10, 20]) first.record(frame(t, [car(1, 1, 0.5)]))
+    const state = first.takeNewEntries()
+    expect(state.entries.map((entry) => entry.timeSec)).toEqual([0, 10, 20])
+    first.record(frame(30, [car(1, 1, 0.5)]))
+    expect(times(first)).toEqual([30])
+    expect(times(first)).toEqual([])
+
+    const second = new ReplayRecorder()
+    second.record(frame(100, [car(1, 1, 0.5)]))
+    // The file can hold an entry twice.
+    second.importState({ ...state, entries: [...state.entries, ...state.entries] }, () => true)
+    expect(second.oldestSec()).toBe(0)
+    expect(times(second)).toEqual([100])
+    second.reset()
+    second.record(frame(5, [car(1, 1, 0.5)]))
+    expect(times(second)).toEqual([5])
   })
 })

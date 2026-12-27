@@ -1,5 +1,4 @@
 import type {
-  DriverLapCompletedEvent,
   FlagsData,
   CameraTarget,
   SimulatorId,
@@ -27,6 +26,12 @@ export interface CarAppearanceEntry extends CarAppearance {
   carIdx: number
 }
 
+export interface SimWorkerData {
+  simulator: SimulatorId
+  // Folder for the saved lap data of the overlays (overlaySessions.ts).
+  sessionsDir: string
+}
+
 // Messages simWorker.ts (worker thread) sends to simService.ts
 // (main thread) via postMessage.
 export type SimWorkerMessage =
@@ -52,14 +57,6 @@ export type SimWorkerMessage =
     | { type: 'director-tracking-state'; sim: SimulatorId; state: DirectorTrackingExport }
     // Only sent when the track layout changes.
     | { type: 'track-shape'; data: TrackShape | null }
-    // One or more drivers completed a lap since the last tick (see
-    // checkLapCompletions() in sim/core/tracking.ts). Only sent when something
-    // actually happened, not every tick.
-    | { type: 'lap-completed'; events: DriverLapCompletedEvent[] }
-    // Periodic (throttled) heartbeat with the remaining session time. Lets
-    // driverStatsStore.ts keep pushing forward the driver-history expiry
-    // date (see DriverStatsStore.updateSessionExpiry()).
-    | { type: 'session-heartbeat'; sessionTimeRemainSec: number }
 
 // Commands in the other direction: simService.ts (main thread) to
 // simWorker.ts (worker thread), e.g. when overlay settings change in Control Center.

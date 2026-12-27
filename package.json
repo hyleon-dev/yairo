@@ -38,7 +38,7 @@
     "react-colorful": "^5.8.0",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
-    "ws": "^8.21.1"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
@@ -47,7 +47,7 @@
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.3.1",
     "cross-env": "^10.1.0",
-    "electron": "44.7.2",
+    "electron": "44.13.3",
     "electron-builder": "^26.15.3",
     "electron-vite": "^2.3.0",
     "fast-xml-parser": "^5.12.2",
@@ -67,6 +67,13 @@
     "asarUnpack": [
       "**/*.node"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"

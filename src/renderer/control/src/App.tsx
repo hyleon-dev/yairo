@@ -38,7 +38,7 @@ type Feedback = { id: OverlayId; kind: 'copied' | 'saved' | 'failed' }
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
-  const [connection, setConnection] = useState<ConnectionStatus>({ connected: false, needsSetup: false })
+  const [connection, setConnection] = useState<ConnectionStatus>({ connected: false, needsSetup: false, serverFailed: false })
   const [settings, setSettings] = useState<Partial<Record<OverlayId, AnyOverlaySettings>>>({})
   const [selectedId, setSelectedId] = useState<OverlayId | typeof SETUP_COVER | null>(null)
   const [copied, setCopied] = useState<Feedback | null>(null)
@@ -194,8 +194,9 @@ export default function App() {
           </span>
         </header>
 
-        {(connection.needsSetup && sim.setupHint) || config.editMode || updateStatus?.available || bannerNews ? (
+        {connection.serverFailed || (connection.needsSetup && sim.setupHint) || config.editMode || updateStatus?.available || bannerNews ? (
           <div className="cc-banners">
+            {connection.serverFailed && <div className="update-banner warning">{m.serverFailed(OVERLAY_SERVER_PORT)}</div>}
             {connection.needsSetup && sim.setupHint && <div className="update-banner warning">{sim.setupHint}</div>}
             {config.editMode && <div className="update-banner warning">{m.editModeLockedHint}</div>}
             {updateStatus?.available && (
@@ -369,11 +370,13 @@ export default function App() {
           <OptionsModal
             accentColor={config.accentColor}
             colorCorrectionMode={config.colorCorrectionMode}
+            updateMode={config.updateMode}
             simulator={config.simulator}
             relativeSettings={settings.relative}
             targetLapTimeSec={config.targetLapTimeSec}
             onAccentColorChange={handleAccentColorChange}
             onColorCorrectionModeChange={handleColorCorrectionModeChange}
+            onUpdateModeChange={(mode) => window.overlayApi.setUpdateMode(mode)}
             onCenterOverlays={() => setCenterConfirmOpen(true)}
             onClose={() => setOptionsOpen(false)}
           />

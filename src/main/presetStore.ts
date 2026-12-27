@@ -3,13 +3,11 @@ import { randomUUID } from 'crypto'
 import {
   copyFileSync,
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
   statSync,
-  unlinkSync,
-  writeFileSync
+  unlinkSync
 } from 'fs'
 import { basename, join } from 'path'
 import {
@@ -20,7 +18,7 @@ import {
   type PresetScope
 } from '../shared/types'
 import { clamp, isRecord } from '../shared/utils'
-import { sleepSync } from './sleepSync'
+import { writeFileAtomicSync } from './atomicFile'
 
 // Generic part of the preset system: files, ids, writing, import check.
 // What a preset contains is defined by a PresetKind (see overlayPresets.ts).
@@ -29,8 +27,6 @@ export const PRESET_EXTENSION = 'yairo'
 const PRESET_FORMAT = 'yairo-preset'
 const PRESET_FORMAT_VERSION = 1
 const MAX_IMPORT_BYTES = 1024 * 1024
-const WRITE_ATTEMPTS = 3
-const WRITE_RETRY_DELAY_MS = 50
 
 export type PresetBody = Record<string, unknown>
 
@@ -264,31 +260,13 @@ export class PresetStore<S extends string> {
     file.mtimeMs = this.write(file.filePath, file.doc) ?? file.mtimeMs
   }
 
-  // Writes to a temp file first, so a crash never leaves a half-written preset.
   // Returns the new mtime, or null if the write failed.
   write(filePath: string, doc: PresetDoc): number | null {
-    const tempPath = `${filePath}.tmp`
     try {
-      mkdirSync(this.dir, { recursive: true })
-      writeFileSync(tempPath, JSON.stringify(doc, null, 2), 'utf-8')
-      // Windows can block the rename for a moment (virus scanner, explorer preview).
-      for (let attempt = 1; ; attempt++) {
-        try {
-          renameSync(tempPath, filePath)
-          break
-        } catch (err) {
-          if (attempt >= WRITE_ATTEMPTS) throw err
-          sleepSync(WRITE_RETRY_DELAY_MS)
-        }
-      }
+      writeFileAtomicSync(filePath, JSON.stringify(doc, null, 2))
       return statSync(filePath).mtimeMs
     } catch (err) {
       console.error(`Failed to save preset "${filePath}":`, err)
-      try {
-        if (existsSync(tempPath)) unlinkSync(tempPath)
-      } catch {
-        // Temp file is ignored by scan(), nothing else to do.
-      }
       return null
     }
   }

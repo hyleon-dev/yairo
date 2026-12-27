@@ -1,5 +1,7 @@
 import { parentPort, workerData } from 'worker_threads'
 import type { SimulatorId, TrackShape } from '../shared/types'
+import { OverlaySessions, parseOverlaySession } from './overlaySessions'
+import { SessionStore } from './sessionFiles'
 import type { SimSnapshot, SimSource } from './sim/snapshot'
 import { buildFrameMessages, type DisplayWindows } from './sim/core/frame'
 import { anonymizeSnapshot } from './sim/core/driverNames'
@@ -24,7 +26,7 @@ import {
 import { IracingSource } from './sim/iracing/iracingSource'
 import { FakeLmuSource } from './sim/lmu/lmuFake'
 import { LmuSource } from './sim/lmu/lmuSource'
-import type { CarAppearanceEntry, SimWorkerCommand, SimWorkerMessage } from './simWorkerMessages'
+import type { CarAppearanceEntry, SimWorkerCommand, SimWorkerData, SimWorkerMessage } from './simWorkerMessages'
 
 // Runs as its own worker thread (see simService.ts). Waiting for sim data is a
 // blocking native call that's effectively busy almost constantly while
@@ -37,10 +39,12 @@ const RECONNECT_INTERVAL_MS = 2000
 const DISCONNECT_GRACE_MS = 2000
 // Time for the first data after the start, so a restart does not uncover an open setup.
 const SETUP_UNKNOWN_MS = 5000
-const SESSION_HEARTBEAT_INTERVAL_MS = 10_000 // enough to keep the driver-history expiry date fresh
 // Director data covers the whole field, 10 Hz is enough for the graphics.
 const DIRECTOR_FRAME_INTERVAL_MS = 100
 const DIRECTOR_SAVE_INTERVAL_MS = 60_000
+// About 1 to 2 s. After that only a new worker helps.
+const MAX_FAILED_FRAMES = 60
+const ERROR_LOG_INTERVAL_MS = 10_000
 
 let stopRequested = false
 // Director payloads and events are only built while the TV director mode runs.
@@ -60,6 +64,14 @@ const windows: DisplayWindows = {
 }
 
 parentPort?.on('message', (command: SimWorkerCommand) => {
+  try {
+    handleCommand(command)
+  } catch (err) {
+    console.error(`sim worker command ${command.type} failed:`, err)
+  }
+})
+
+function handleCommand(command: SimWorkerCommand): void {
   switch (command.type) {
     case 'set-relative-window':
       windows.relative = { ahead: command.ahead, behind: command.behind }
@@ -68,7 +80,7 @@ parentPort?.on('message', (command: SimWorkerCommand) => {
       windows.standings = { ahead: command.ahead, behind: command.behind, topCount: command.topCount }
       break
     case 'set-director-enabled':
-      if (directorEnabled && !command.enabled) postTrackingState(exportDirectorTracking())
+      if (directorEnabled && !command.enabled) saveTracking()
       directorEnabled = command.enabled
       lastAppearance = ''
       trackedSinceEnable = false
@@ -117,14 +129,23 @@ parentPort?.on('message', (command: SimWorkerCommand) => {
       stopRequested = true
       break
   }
-})
+}
 
 function post(message: SimWorkerMessage): void {
   parentPort?.postMessage(message)
 }
 
+function canSaveTracking(): boolean {
+  return trackedSinceEnable && !isReplay
+}
+
 function postTrackingState(state: DirectorTrackingExport | null): void {
-  if (state && trackedSinceEnable && !isReplay) post({ type: 'director-tracking-state', sim: source.name, state })
+  if (state && canSaveTracking()) post({ type: 'director-tracking-state', sim: source.name, state })
+}
+
+// The export holds the new replay entries only once, so it must not run without a save.
+function saveTracking(): void {
+  if (canSaveTracking()) postTrackingState(exportDirectorTracking())
 }
 
 function createSource(simulator: SimulatorId): SimSource {
@@ -136,29 +157,52 @@ function createSource(simulator: SimulatorId): SimSource {
   }
 }
 
-const source = createSource((workerData as { simulator?: SimulatorId } | undefined)?.simulator ?? 'iracing')
+const { simulator, sessionsDir } = workerData as SimWorkerData
+const source = createSource(simulator)
 const log = (text: string): void => console.log(`[${source.name}] ${text}`)
+
+const sessionStore = new SessionStore(sessionsDir, parseOverlaySession)
+sessionStore.cleanup(Date.now())
+const overlaySessions = new OverlaySessions(sessionStore)
 
 let wasConnected = false
 let lastFrameAt = 0
 const startedAt = Date.now()
 let lastAttachAttempt = startedAt
 let loggedFirstAttempt = false
-let lastSessionHeartbeatAt = 0
 let lastNeedsSetup = false
 let lastSetupVisible: boolean | null = null // null = not known yet
 let lastTrackShape: TrackShape | null | undefined
 let lastDirectorFrameAt = 0
 let lastTrackingSaveAt = 0
+let failedFrames = 0
+let lastErrorLogAt = 0
 
 function loop(): void {
   // Nothing left to schedule after this, so the worker thread ends on its own.
   if (stopRequested) {
+    overlaySessions.save()
     source.close()
     parentPort?.close()
     return
   }
 
+  try {
+    tick()
+  } catch (err) {
+    failedFrames++
+    if (Date.now() - lastErrorLogAt > ERROR_LOG_INTERVAL_MS) {
+      lastErrorLogAt = Date.now()
+      console.error(`[${source.name}] frame failed:`, err)
+    }
+    // Uncaught, so this worker ends and simService.ts starts a new one.
+    if (failedFrames >= MAX_FAILED_FRAMES) throw err
+  }
+
+  setImmediate(loop)
+}
+
+function tick(): void {
   const hasData = source.waitForFrame(POLL_INTERVAL_MS)
 
   if (hasData) {
@@ -169,6 +213,7 @@ function loop(): void {
       post({ type: 'connected' })
     }
     publishFrame()
+    failedFrames = 0
   } else {
     if (wasConnected && Date.now() - lastFrameAt > DISCONNECT_GRACE_MS) {
       wasConnected = false
@@ -195,8 +240,6 @@ function loop(): void {
     lastNeedsSetup = needsSetup
     post({ type: 'needs-setup', value: needsSetup })
   }
-
-  setImmediate(loop)
 }
 
 // Sent only when it changes (new driver, driver change, new session).
@@ -225,6 +268,7 @@ function publishFrame(): void {
   postSetupVisible(snap.isSetupVisible)
 
   for (const message of buildFrameMessages(snap, windows)) post(message)
+  overlaySessions.update(snap, Date.now())
 
   if (directorEnabled) {
     isReplay = snap.isReplay === true || snap.isReplayFile === true
@@ -236,7 +280,7 @@ function publishFrame(): void {
     trackedSinceEnable = true
     if (now - lastTrackingSaveAt >= DIRECTOR_SAVE_INTERVAL_MS) {
       lastTrackingSaveAt = now
-      postTrackingState(exportDirectorTracking())
+      saveTracking()
     }
     if (now - lastDirectorFrameAt >= DIRECTOR_FRAME_INTERVAL_MS) {
       lastDirectorFrameAt = now
@@ -254,15 +298,6 @@ function publishFrame(): void {
   if (snap.trackShape !== undefined && snap.trackShape !== lastTrackShape) {
     lastTrackShape = snap.trackShape
     post({ type: 'track-shape', data: snap.trackShape })
-  }
-
-  // Sends the remaining session time to the main process (not every tick).
-  // This lets driverStatsStore.ts keep pushing back the driver-history expiry
-  // date, as long as telemetry keeps coming in.
-  const now = Date.now()
-  if (now - lastSessionHeartbeatAt >= SESSION_HEARTBEAT_INTERVAL_MS) {
-    lastSessionHeartbeatAt = now
-    post({ type: 'session-heartbeat', sessionTimeRemainSec: snap.session.timeRemainSec ?? 0 })
   }
 }
 

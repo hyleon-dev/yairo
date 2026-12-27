@@ -131,6 +131,7 @@ export class IracingSource implements SimSource {
 
     const ownCarIdx = raw.PlayerCarIdx?.value?.[0] ?? -1
     const isDriving = raw.IsOnTrack?.value?.[0] ?? false
+    const isReplayFile = weekendInfo?.SimMode === 'replay'
 
     return {
       sim: 'iracing',
@@ -141,8 +142,9 @@ export class IracingSource implements SimSource {
       isDriving,
       isSetupVisible: raw.IsGarageVisible?.value?.[0] ?? false,
       isReplay: isReplay(raw),
-      isReplayFile: weekendInfo?.SimMode === 'replay',
-      pictureTimeSec: pictureTime(raw, weekendInfo?.SimMode === 'replay'),
+      isReplayFile,
+      pictureTimeSec: pictureTime(raw, isReplayFile),
+      positionTimeSec: isReplayFile ? replayFrameTime(raw) : undefined,
       radioCarIdx: raw.RadioTransmitCarIdx?.value?.[0] ?? -1,
       simUiHidden: simUiHidden(raw),
       player: isDriving ? buildPlayerCar(raw, driverInfo) : null,
@@ -542,6 +544,14 @@ function pictureTime(raw: TelemetryVarList, replayFile: boolean): number | null 
   const time = raw.ReplaySessionTime?.value?.[0]
   if (time === undefined) return undefined
   return raw.ReplaySessionNum?.value?.[0] === raw.SessionNum?.value?.[0] ? time : null
+}
+
+const REPLAY_FRAMES_PER_SEC = 60
+
+// The session time of a replay file stumbles, about every 8th step is 13 or 23 ms instead of 17 (live check 27.12.2026).
+function replayFrameTime(raw: TelemetryVarList): number | undefined {
+  const frame = raw.ReplayFrameNum?.value?.[0]
+  return frame === undefined ? undefined : frame / REPLAY_FRAMES_PER_SEC
 }
 
 function driverRules(info: WeekendInfo | null | undefined): SimSession['driverRules'] {

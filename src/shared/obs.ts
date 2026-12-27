@@ -41,6 +41,18 @@ export function sanitizeObsConnection(value: unknown): ObsConnectionConfig {
   }
 }
 
+// Null for an address that cannot work, e.g. "my pc". IPv6 works with and without brackets.
+export function obsUrl(host: string, port: number): string | null {
+  if (/[\s/\\?#@]/.test(host)) return null
+  const name = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
+  try {
+    const url = new URL(`ws://${name}:${port}`)
+    return url.hostname === '' ? null : `ws://${name}:${port}`
+  } catch {
+    return null
+  }
+}
+
 export function parseSceneList(value: string): string[] {
   return value.split('\n').filter((name) => name !== '')
 }

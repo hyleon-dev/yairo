@@ -61,7 +61,7 @@ const tabLabels: Record<Tab, string> = { live: m.tabLive, graphics: m.tabGraphic
 export default function App() {
   const api = window.overlayApi
   const [state, setState] = useState<DirectorState>(inactiveDirectorState())
-  const [connection, setConnection] = useState<ConnectionStatus>({ connected: false, needsSetup: false })
+  const [connection, setConnection] = useState<ConnectionStatus>({ connected: false, needsSetup: false, serverFailed: false })
   const [simulator, setSimulator] = useState<SimulatorId | null>(null)
   const [presets, setPresets] = useState<PresetState | null>(null)
   const [frame, setFrame] = useState<DirectorFrame | null>(null)

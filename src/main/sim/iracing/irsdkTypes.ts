@@ -20,6 +20,7 @@ type NumberVarName =
   | 'AirTemp'
   | 'Brake'
   | 'CamCarIdx'
+  | 'ReplayFrameNum'
   | 'ReplayFrameNumEnd'
   | 'ReplaySessionNum'
   | 'ReplaySessionTime'

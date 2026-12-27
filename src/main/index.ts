@@ -6,8 +6,9 @@ import {SimService} from './simService'
 import {ConfigStore} from './configStore'
 import {OverlayServer} from './overlayServer'
 import {SetupCoverStore} from './setupCover'
-import {OverlayPresets} from './overlayPresets'
-import {DriverStatsStore} from './driverStatsStore'
+import {OverlayPresets, sanitizeBounds} from './overlayPresets'
+import {isOverlayId, LiveUpdate, OVERLAY_IDS, OverlayReceiver} from './overlayUpdates'
+import {hardenWebContents} from './webSecurity'
 import {checkForUpdate} from './updateChecker'
 import {fetchNews} from './newsService'
 import {DirectorService} from './director/directorService'
@@ -18,10 +19,14 @@ import {ObsService} from './director/obsService'
 import {CarImages} from './director/carImages'
 import {checkEmbedding} from './director/videoFeedCheck'
 import {sanitizeObsConnection, type ObsConnectionUpdate} from '../shared/obs'
-import {SessionPersistence, SessionStore} from './director/sessionStore'
+import {SessionPersistence} from './director/sessionStore'
+import {DirectorSessionStore} from './director/sessionFileStore'
 import {isCameraTarget, resolveCameraTarget} from '../shared/cameraTargets'
 import {commandGroupId, DefaultCameraGroup, defaultGroupName} from './director/defaultCamera'
 import type {PresetManager} from './presetManager'
+import {isHttpsUrl, isRepoUrl} from '../shared/links'
+import {isHexColor} from '../shared/color'
+import {isRecord} from '../shared/utils'
 import {normalizeFeedUrl, type EmbedCheck} from '../shared/videoFeeds'
 import {applyClassConfig, sanitizeClassConfig} from '../shared/directorClasses'
 import {DEFAULT_DIRECTOR_SETTINGS} from '../shared/director'
@@ -32,6 +37,8 @@ import {
   OVERLAY_PRESET_CHANNELS,
   overlaySettingsChannel,
   SIMULATOR_IDS,
+  UPDATE_MODES,
+  COLOR_CORRECTION_MODES,
   isOverlaySupported,
   type AnyOverlaySettings,
   type CameraTarget,
@@ -42,6 +49,7 @@ import {
   type OverlayBounds,
   type RelativeOverlaySettings,
   type StandingsOverlaySettings,
+  type UpdateMode,
   type UpdateStatus,
   type NewsEntry,
   type OverlayScreenshotResult,
@@ -57,12 +65,17 @@ import {
   type SetupCoverState
 } from '../shared/types'
 
+// A second instance would write the same files and need the same port.
+if (!app.requestSingleInstanceLock()) {
+  console.log('[main] YAiRO is already running')
+  app.exit()
+}
+
 const windowManager = new WindowManager()
-const sim = new SimService()
+const sim = new SimService(join(app.getPath('userData'), 'overlay-sessions'))
 const configStore = new ConfigStore()
 const overlayServer = new OverlayServer()
 const presets = new OverlayPresets(configStore)
-const driverStatsStore = new DriverStatsStore()
 const setupCover = new SetupCoverStore(join(app.getPath('userData'), 'setup-cover'))
 // Trading Paints puts the paints of the session drivers here.
 const carImages = new CarImages(
@@ -126,13 +139,13 @@ const director = new DirectorService({
   }
 })
 const defaultCamera = new DefaultCameraGroup()
-const directorSessionStore = new SessionStore(join(app.getPath('userData'), 'director-sessions'))
+const directorSessionStore = new DirectorSessionStore(join(app.getPath('userData'), 'director-sessions'))
 const directorSession = new SessionPersistence(directorSessionStore, {
   exportMain: () => director.exportMain(),
-  restore: (saved) => {
+  restore: (saved, workerOnly) => {
     if (!latestDirectorFrame) return
     sim.restoreDirectorTracking(saved.worker, saved.cars)
-    director.restore(saved.main, saved.savedAt, latestDirectorFrame)
+    if (!workerOnly) director.restore(saved.main, saved.savedAt, latestDirectorFrame)
   },
   sessionChanged: () => director.clearRestoredNotice()
 })
@@ -145,7 +158,7 @@ function directorPresets(): DirectorPresets {
   return directorPresetsInstance
 }
 
-let connectionStatus: ConnectionStatus = {connected: false, needsSetup: false}
+let connectionStatus: ConnectionStatus = {connected: false, needsSetup: false, serverFailed: false}
 // Cached for overlay windows opened after the shape was sent.
 let trackShape: TrackShape | null = null
 let updateStatus: UpdateStatus = {available: false, currentVersion: app.getVersion()}
@@ -203,6 +216,18 @@ function broadcastToOverlays(channel: string, payload: unknown): void {
   // Mirror the same events to clients connected via browser
   // (see overlayServer.ts + useOverlayBridge.ts in the renderer).
   overlayServer.broadcast(channel, payload)
+}
+
+const overlayReceivers = new Map(OVERLAY_IDS.map((id) => [id, new OverlayReceiver(id)]))
+
+// Data of a sim tick. An overlay only gets the channel it shows, and only if something changed.
+function publishLive(channel: string, payload: unknown): void {
+  const update = new LiveUpdate(channel, payload, configStore.getUpdateMode(), performance.now())
+  for (const {id, window} of windowManager.getAllOverlayEntries()) {
+    if (window.isDestroyed() || !window.isVisible()) continue
+    if (overlayReceivers.get(id)?.accept(update)) window.webContents.send(channel, payload)
+  }
+  overlayServer.broadcastLive(update)
 }
 
 function broadcastToAll(channel: string, payload: unknown): void {
@@ -365,14 +390,16 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC.TRACK_SHAPE_GET, () => trackShape)
 
   // Control Center toggles an overlay on/off or changes settings
-  ipcMain.handle(IPC.CONFIG_SET_OVERLAY, (_evt, id: OverlayId, patch) => {
+  ipcMain.handle(IPC.CONFIG_SET_OVERLAY, (_evt, id: OverlayId, patch: unknown) => {
+    if (!isOverlayId(id) || !isRecord(patch)) return appConfig()
     presets.setOverlay(id, patch)
     syncOverlayWindows()
     return publishConfig()
   })
 
   // Toggle edit mode (make overlays draggable)
-  ipcMain.handle(IPC.EDIT_MODE_SET, (_evt, enabled: boolean) => {
+  ipcMain.handle(IPC.EDIT_MODE_SET, (_evt, value: unknown) => {
+    const enabled = value === true
     configStore.setEditMode(enabled)
     windowManager.setEditMode(enabled)
     return publishConfig()
@@ -380,13 +407,18 @@ function registerIpcHandlers(): void {
 
   // Control Center's accent color picker, live-applied to every window.
   ipcMain.handle(IPC.ACCENT_COLOR_SET, (_evt, accentColor: string) => {
-    configStore.setAccentColor(accentColor)
+    if (isHexColor(accentColor)) configStore.setAccentColor(accentColor)
     return publishConfig()
   })
 
   // Control Center's colorblind correction dropdown, live-applied to every window.
   ipcMain.handle(IPC.COLOR_CORRECTION_MODE_SET, (_evt, colorCorrectionMode: ColorCorrectionMode) => {
-    configStore.setColorCorrectionMode(colorCorrectionMode)
+    if (COLOR_CORRECTION_MODES.includes(colorCorrectionMode)) configStore.setColorCorrectionMode(colorCorrectionMode)
+    return publishConfig()
+  })
+
+  ipcMain.handle(IPC.UPDATE_MODE_SET, (_evt, updateMode: UpdateMode) => {
+    if (UPDATE_MODES.includes(updateMode)) configStore.setUpdateMode(updateMode)
     return publishConfig()
   })
 
@@ -408,7 +440,9 @@ function registerIpcHandlers(): void {
   })
 
   // Overlay reports new position/size after a drag in edit mode
-  ipcMain.handle(IPC.OVERLAY_BOUNDS_SET, (_evt, id: OverlayId, bounds: OverlayBounds) => {
+  ipcMain.handle(IPC.OVERLAY_BOUNDS_SET, (_evt, id: OverlayId, value: unknown) => {
+    const bounds = sanitizeBounds(value)
+    if (!isOverlayId(id) || !bounds) return appConfig()
     windowManager.setOverlayBounds(id, bounds)
     presets.setOverlay(id, {bounds})
     return publishConfig()
@@ -419,19 +453,23 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC.OVERLAY_CONTENT_SIZE_SET,
     (_evt, id: OverlayId, width: number, height: number, force?: boolean) => {
-      windowManager.setOverlayContentSize(id, width, height, force)
+      if (!Number.isInteger(width) || !Number.isInteger(height)) return
+      windowManager.setOverlayContentSize(id, width, height, force === true)
     }
   )
 
-  ipcMain.handle(IPC.OVERLAY_SETTINGS_GET, (_evt, id: OverlayId) => presets.settings(id))
-
-  ipcMain.handle(IPC.DRIVER_STATS_GET_ALL, () => driverStatsStore.getAll())
+  ipcMain.handle(IPC.OVERLAY_SETTINGS_GET, (_evt, id: OverlayId) => {
+    if (!isOverlayId(id)) return null
+    // An overlay window asks for this once it listens. Live data sent before that is lost.
+    overlayReceivers.get(id)?.reset()
+    return presets.settings(id)
+  })
 
   ipcMain.handle(IPC.CONNECTION_STATUS_GET, () => connectionStatus)
 
   // Control Center's "copy overlay URL" button. Writes to the OS clipboard
-  ipcMain.handle(IPC.CLIPBOARD_WRITE, (_evt, text: string) => {
-    clipboard.writeText(text)
+  ipcMain.handle(IPC.CLIPBOARD_WRITE, (_evt, text: unknown) => {
+    if (typeof text === 'string') clipboard.writeText(text)
   })
 
   ipcMain.handle(IPC.SETUP_COVER_GET, () => setupCover.state())
@@ -457,23 +495,22 @@ function registerIpcHandlers(): void {
   // Query the result of the startup update check (see checkForUpdate() below)
   ipcMain.handle(IPC.UPDATE_STATUS_GET, () => updateStatus)
 
-  // Control Center's update banner link. It always points to a release URL
-  // in our own repo (see updateChecker.ts for the GitHub API response),
-  // but is validated again here before it goes to the OS.
-  ipcMain.handle(IPC.UPDATE_OPEN_RELEASE, (_evt, url: string) => {
-    if (url.startsWith('https://github.com/hyleon-dev/yairo/')) shell.openExternal(url)
+  // The URL comes from the GitHub API (updateChecker.ts).
+  ipcMain.handle(IPC.UPDATE_OPEN_RELEASE, (_evt, url: unknown) => {
+    if (isRepoUrl(url)) void shell.openExternal(url)
   })
 
   ipcMain.handle(IPC.NEWS_GET, () => news)
 
-  ipcMain.handle(IPC.NEWS_MARK_SEEN, (_evt, ids: string[]) => {
+  ipcMain.handle(IPC.NEWS_MARK_SEEN, (_evt, value: unknown) => {
+    const ids = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
     configStore.markNewsSeen(ids)
     news = news.map((entry) => (ids.includes(entry.id) ? {...entry, seen: true} : entry))
   })
 
   // Links inside news bodies. The news text comes from our own repo, so any https URL is allowed.
-  ipcMain.handle(IPC.NEWS_OPEN_LINK, (_evt, url: string) => {
-    if (url.startsWith('https://')) shell.openExternal(url)
+  ipcMain.handle(IPC.NEWS_OPEN_LINK, (_evt, url: unknown) => {
+    if (isHttpsUrl(url)) void shell.openExternal(url)
   })
 
   ipcMain.handle(IPC.OVERLAY_SCREENSHOTS_ENABLED_GET, () => screenshotsEnabled)
@@ -494,6 +531,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
       IPC.OVERLAY_SETTINGS_SET,
       (_evt, id: OverlayId, patch: Partial<AnyOverlaySettings>) => {
+        if (!isOverlayId(id)) return null
+        if (!isRecord(patch)) return presets.settings(id)
         const updated = presets.setSettings(id, patch)
         broadcastToOverlays(overlaySettingsChannel(id), updated)
         sendDriverWindowToSim(id, updated)
@@ -633,7 +672,8 @@ function registerDirectorHandlers(): void {
   ipcMain.handle(
     IPC.DIRECTOR_SETTINGS_SET,
     <G extends keyof DirectorSettings>(_evt: Electron.IpcMainInvokeEvent, group: G, patch: Partial<DirectorSettings[G]>) => {
-      if (!(group in directorPresets().settings())) return directorPresets().settings()
+      const known = Object.prototype.hasOwnProperty.call(directorPresets().settings(), group)
+      if (!known || !isRecord(patch)) return directorPresets().settings()
       directorPresets().setSettings(group, patch)
       return publishDirectorSettings()
     }
@@ -864,19 +904,19 @@ function setConnectionStatus(patch: Partial<ConnectionStatus>): void {
 
 function registerSimEvents(): void {
   sim.on('telemetry', (data) => {
-    broadcastToOverlays(IPC.TELEMETRY_UPDATE, data)
+    publishLive(IPC.TELEMETRY_UPDATE, data)
   })
   sim.on('standings', (data) => {
-    broadcastToOverlays(IPC.STANDINGS_UPDATE, data)
+    publishLive(IPC.STANDINGS_UPDATE, data)
   })
   sim.on('relative', (data) => {
-    broadcastToOverlays(IPC.RELATIVE_UPDATE, data)
+    publishLive(IPC.RELATIVE_UPDATE, data)
   })
   sim.on('trackmap', (data) => {
-    broadcastToOverlays(IPC.TRACKMAP_UPDATE, data)
+    publishLive(IPC.TRACKMAP_UPDATE, data)
   })
   sim.on('flags', (data) => {
-    broadcastToOverlays(IPC.FLAGS_UPDATE, data)
+    publishLive(IPC.FLAGS_UPDATE, data)
   })
   sim.on('setupVisible', (value) => overlayServer.broadcast(IPC.SETUP_VISIBLE, value))
   sim.on('directorFrame', (data, display) => {
@@ -905,31 +945,28 @@ function registerSimEvents(): void {
     overlayServer.broadcast(IPC.DIRECTOR_TRACK_SHAPE, data)
   })
   sim.on('connected', () => {
-    driverStatsStore.expireIfStale()
     setConnectionStatus({connected: true})
   })
-  sim.on('disconnected', () => {
+  sim.on('crashed', () => directorSession.workerCrashed())
+  sim.on('disconnected', (crashed) => {
     publishDirectorFrame(null)
     trackShape = null
     broadcastToOverlays(IPC.TRACK_SHAPE_UPDATE, null)
     overlayServer.broadcast(IPC.DIRECTOR_TRACK_SHAPE, null)
-    overlayServer.broadcast(IPC.SETUP_VISIBLE, false)
+    // After a crash an open setup must stay covered, the new worker reports the real state.
+    if (!crashed) overlayServer.broadcast(IPC.SETUP_VISIBLE, false)
     setConnectionStatus({connected: false})
+    // The overlays drop their live data now.
+    for (const receiver of overlayReceivers.values()) receiver.reset()
+    overlayServer.resetLive()
   })
   sim.on('needsSetup', (needsSetup) => {
     setConnectionStatus({needsSetup})
   })
-  sim.on('lapCompleted', (events) => {
-    for (const event of events) {
-      driverStatsStore.recordLapTime(event.custId, event.driverName, event.entry)
-    }
-  })
-  sim.on('sessionHeartbeat', (sessionTimeRemainSec) => {
-    driverStatsStore.updateSessionExpiry(sessionTimeRemainSec)
-  })
 }
 
 app.whenReady().then(() => {
+  hardenWebContents()
   directorSessionStore.cleanup(Date.now())
   registerIpcHandlers()
   registerSimEvents()
@@ -991,7 +1028,7 @@ app.whenReady().then(() => {
   overlayServer.setImageFiles((file) => carImages.filePath(file))
   overlayServer.setSetupCoverFiles((file) => setupCover.filePath(file))
   publishSetupCover()
-  overlayServer.start()
+  overlayServer.start(() => setConnectionStatus({serverFailed: true}))
   seedOverlaySettings()
 
   if (screenshotsEnabled) {
@@ -1021,14 +1058,21 @@ app.whenReady().then(() => {
   })
 })
 
-app.on('will-quit', () => {
-  globalShortcut.unregisterAll()
+app.on('second-instance', (_evt, argv) => {
+  if (argv.includes(START_DIRECTOR_ARG)) startDirector()
+  else windowManager.focusControlWindow()
 })
 
-app.on('window-all-closed', () => {
+let simStopped = false
+
+app.on('will-quit', (event) => {
+  globalShortcut.unregisterAll()
+  if (simStopped) return
+  // Quitting while the worker sits in a native SDK call would crash, and it still saves its lap data.
+  event.preventDefault()
   overlayServer.stop()
-  // Quitting while the worker sits in a native SDK call would crash, so wait for it.
-  void sim.stop().finally(() => {
-    if (process.platform !== 'darwin') app.quit()
+  void Promise.allSettled([sim.stop(), directorSessionStore.idle()]).then(() => {
+    simStopped = true
+    app.quit()
   })
 })

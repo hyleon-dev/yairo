@@ -56,6 +56,14 @@ export function trackFuelConsumption(snap: SimSnapshot): void {
   lastFuelLapSample = { lap, fuelLevel, isVirtualEnergy, isLapStart: true }
 }
 
+export function exportFuelHistory(): FuelLapConsumption[] {
+  return [...fuelPerLapHistory]
+}
+
+export function importFuelHistory(history: FuelLapConsumption[]): void {
+  fuelPerLapHistory = history.slice(-FUEL_HISTORY_SIZE)
+}
+
 function buildFuelLapEstimate(
   consumptionPerLap: number,
   fuelLevel: number,

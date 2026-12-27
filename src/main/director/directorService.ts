@@ -20,18 +20,13 @@ import { canJoin, EventDetector, joinEvent, lapsToGoWanted, OvertakeCooldown, ty
 import { canReplay, involvedCarsOf, passedCarsOf } from '../../shared/directorFormat'
 import { eventCar } from './directorEvents'
 import { ReplayController, type ReplayStatus } from './replayController'
+import type { SavedCar } from '../sessionFiles'
 import type { SimReplayCommand } from '../sim/snapshot'
 
 const MAX_LOG_ENTRIES = 50
 const MAX_QUEUED_BANNERS = 5
 // Pause between two banners, long enough for the exit animation.
 const BANNER_GAP_MS = 800
-
-// Car slot plus number. A slot that now holds another car drops the saved value.
-export interface SavedCar {
-  carIdx: number
-  carNumber: string
-}
 
 // Part of the saved session data that lives in the main process (sessionStore.ts).
 export interface DirectorMainData {

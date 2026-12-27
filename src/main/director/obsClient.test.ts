@@ -56,4 +56,21 @@ describe('ObsClient', () => {
     expect(handlers.onState).toHaveBeenLastCalledWith('error', 'Wrong or missing password')
     vi.useRealTimers()
   })
+
+  it('reports an address that cannot work instead of throwing', () => {
+    const handlers = { onState: vi.fn(), onIdentified: vi.fn(), onEvent: vi.fn() }
+    new ObsClient(handlers).connect('my pc', 4455, '')
+    expect(handlers.onState).toHaveBeenLastCalledWith('error', '"my pc" is not a valid host')
+    const failing = new ObsClient(handlers, () => {
+      throw new Error('bad url')
+    })
+    failing.connect('pc', 4455, '')
+    expect(handlers.onState).toHaveBeenLastCalledWith('error', 'bad url')
+  })
+
+  it('ignores messages that are no objects', () => {
+    const { socket, handlers } = setup()
+    for (const text of ['null', '5', '[]', '{"op":5,"d":null}', '{']) socket.emit('message', text)
+    expect(handlers.onIdentified).not.toHaveBeenCalled()
+  })
 })

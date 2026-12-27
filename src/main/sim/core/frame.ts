@@ -4,7 +4,7 @@ import { buildRelative, type RelativeWindow } from './relative'
 import { buildStandings, type StandingsWindow } from './standings'
 import { buildTelemetry } from './telemetry'
 import { buildFlags, buildTrackMap } from './trackMap'
-import { checkLapCompletions, updateStintTracking } from './tracking'
+import { updateLapStats, updateStintTracking } from './tracking'
 
 export interface DisplayWindows {
   relative: RelativeWindow
@@ -24,8 +24,7 @@ export function buildFrameMessages(snap: SimSnapshot, windows: DisplayWindows): 
     { type: 'flags', data: buildFlags(snap) }
   ]
 
-  const lapCompletions = checkLapCompletions(snap)
-  if (lapCompletions.length > 0) messages.push({ type: 'lap-completed', events: lapCompletions })
+  updateLapStats(snap)
 
   return messages
 }

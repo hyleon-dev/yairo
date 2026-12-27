@@ -41,6 +41,11 @@ async function getJson(route: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<u
   return undefined
 }
 
+// An answer in an unknown format. Uncaught it would end the sim worker.
+function logBadAnswer(err: unknown): void {
+  console.warn('[lmu] unexpected REST answer:', err)
+}
+
 async function put(route: string): Promise<void> {
   try {
     await fetch(preferredBase + route, { method: 'PUT', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
@@ -109,6 +114,8 @@ export class LmuFocusPoller {
       ])
       this.focusCarId = typeof value === 'number' ? value : -1
       this.cameraGroupId = cameraGroupId(camera)
+    } catch (err) {
+      logBadAnswer(err)
     } finally {
       this.busy = false
     }
@@ -162,6 +169,8 @@ export class LmuStandings {
         })
       }
       this.bySlot = bySlot
+    } catch (err) {
+      logBadAnswer(err)
     } finally {
       this.busy = false
     }
@@ -200,6 +209,8 @@ export class LmuGameState {
       // Spelled "closeest" by LMU. WindSpeed is m/s: the weather REST shows 3 as "10.8 kph".
       const wind = state?.closeestWeatherNode?.WindSpeed
       this.windMps = typeof wind === 'number' ? wind : null
+    } catch (err) {
+      logBadAnswer(err)
     } finally {
       this.busy = false
     }
@@ -250,6 +261,8 @@ export class LmuPitMenu {
       const text = entry?.settings?.[entry.currentSetting ?? -1]?.text
       const pct = text?.match(/^(\d+(?:\.\d+)?)%/)?.[1]
       this.veTargetPct = pct !== undefined ? Number(pct) : null
+    } catch (err) {
+      logBadAnswer(err)
     } finally {
       this.busy = false
     }
@@ -278,8 +291,9 @@ export class LmuVehicles {
 
   start(): void {
     if (this.loaded || this.timer) return
-    void this.load()
-    this.timer = setInterval(() => void this.load(), NATIONALITY_RETRY_MS)
+    const load = () => void this.load().catch(logBadAnswer)
+    load()
+    this.timer = setInterval(load, NATIONALITY_RETRY_MS)
   }
 
   stop(): void {
@@ -411,9 +425,11 @@ export class LmuTrackShapeLoader {
 
     this.lastAttemptAt = Date.now()
     this.busy = true
-    void this.load(key, trackLengthM).finally(() => {
-      this.busy = false
-    })
+    void this.load(key, trackLengthM)
+      .catch(logBadAnswer)
+      .finally(() => {
+        this.busy = false
+      })
   }
 
   reset(): void {
@@ -460,6 +476,8 @@ export class LmuSessionWatcher {
       } else if (++this.misses >= SESSION_CHECK_MISSES) {
         this.inSession = false
       }
+    } catch (err) {
+      logBadAnswer(err)
     } finally {
       this.busy = false
     }

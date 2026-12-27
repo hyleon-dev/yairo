@@ -38,7 +38,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function sanitizeBounds(value: unknown): OverlayBounds | null {
+export function sanitizeBounds(value: unknown): OverlayBounds | null {
   if (!isRecord(value)) return null
   const { x, y, width, height } = value
   if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(width) || !isFiniteNumber(height)) return null
@@ -179,7 +179,9 @@ export class OverlayPresets {
   }
 
   setOverlay(id: OverlayId, patch: Partial<LayoutEntry>): void {
-    this.patchLayout({ [id]: patch })
+    const { enabled } = patch
+    const bounds = sanitizeBounds(patch.bounds)
+    this.patchLayout({ [id]: { ...(typeof enabled === 'boolean' && { enabled }), ...(bounds && { bounds }) } })
   }
 
   setOverlayBounds(boundsById: Partial<Record<OverlayId, OverlayBounds>>): void {
@@ -189,8 +191,11 @@ export class OverlayPresets {
   }
 
   setSettings(id: OverlayId, patch: Partial<AnyOverlaySettings>): AnyOverlaySettings {
+    const defaults = DEFAULTS_BY_ID[id] ?? {}
     const clamped = Object.fromEntries(
-      Object.entries(patch).map(([key, value]) => [key, isFiniteNumber(value) ? clampSetting(OVERLAY_SETTING_RANGES, key, value) : value])
+      Object.entries(patch)
+        .filter(([key, value]) => typeof value === typeof defaults[key] && (typeof value !== 'number' || isFiniteNumber(value)))
+        .map(([key, value]) => [key, typeof value === 'number' ? clampSetting(OVERLAY_SETTING_RANGES, key, value) : value])
     )
     const updated = { ...this.settings(id), ...clamped } as AnyOverlaySettings
     const all = this.presets.doc().overlaySettings

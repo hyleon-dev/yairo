@@ -169,6 +169,8 @@ export interface ConnectionStatus {
   connected: boolean
   // Sim runs but provides no data, e.g. LMU without "Enable Plugins".
   needsSetup: boolean
+  // The local server for OBS and browsers could not start.
+  serverFailed: boolean
 }
 
 // --- Update check ---------------------------------------------------------
@@ -184,6 +186,9 @@ export interface UpdateStatus {
 }
 
 // --- News -----------------------------------------------------------------
+
+// Tells the preload script that it runs in an overlay window.
+export const OVERLAY_WINDOW_ARG = '--yairo-overlay-window'
 
 // Raw files of the orphan "news" branch in our repo (see newsService.ts).
 // Relative links and images in a news body resolve against this URL.
@@ -382,36 +387,6 @@ export interface FlagsData {
   flags: number // raw SessionFlags bitmask, decode with FLAG_BITS
 }
 
-// --- Driver Stats (persistent driver history, keyed by iRacing CustID) ----
-//
-// iRacing itself does not expose an average/median lap time per driver. So every
-// completed lap of every driver is recorded here, to be aggregated later.
-
-export interface DriverLapTimeEntry {
-  lapTimeSec: number
-  trackId: number
-  trackName: string
-  carId: number
-  carName: string
-  sessionType: string // "Race" | "Practice" | "Qualify" | ... (from SessionInfo.SessionType)
-  recordedAt: number // Date.now() at capture time
-}
-
-export interface DriverRecord {
-  custId: number
-  driverName: string
-  lapTimes: DriverLapTimeEntry[]
-}
-
-export type DriverStatsData = Record<number, DriverRecord>
-
-// "Driver X completed lap Y" event detected by the worker thread (irsdkWorker.ts)
-export interface DriverLapCompletedEvent {
-  custId: number
-  driverName: string
-  entry: DriverLapTimeEntry
-}
-
 // --- Overlay configuration ---------------------------------------------
 
 export type OverlayId =
@@ -486,9 +461,14 @@ export function isOverlaySupported(sim: SimulatorId, id: OverlayId): boolean {
 // the real Electron overlay windows. It deliberately does NOT run for OBS/browser
 // clients (see useOverlayBridge.ts). A streamer's viewers should see normal colors,
 // even if the streamer uses this for their own screen.
-export type ColorCorrectionMode = 'none' | 'protanopia' | 'deuteranopia' | 'tritanopia'
+export const COLOR_CORRECTION_MODES = ['none', 'protanopia', 'deuteranopia', 'tritanopia'] as const
+export type ColorCorrectionMode = (typeof COLOR_CORRECTION_MODES)[number]
 
 export const DEFAULT_COLOR_CORRECTION_MODE: ColorCorrectionMode = 'none'
+
+// performance: the overlays update less often (main/overlayUpdates.ts), which costs the sim fewer fps.
+export const UPDATE_MODES = ['normal', 'performance'] as const
+export type UpdateMode = (typeof UPDATE_MODES)[number]
 
 /** Full state managed and persisted by the Control Center. */
 export interface AppConfig {
@@ -501,6 +481,7 @@ export interface AppConfig {
   // in theme.css on every window (Control Center + overlays).
   accentColor: string
   colorCorrectionMode: ColorCorrectionMode
+  updateMode: UpdateMode
   // s, <= 0 = no target set. Shared by every overlay that compares against a target
   // lap (Lap Timer, Delta Bar, ...). Part of the active preset, like overlays.
   targetLapTimeSec: number
@@ -730,10 +711,14 @@ export const OVERLAY_SERVER_PORT = 4380
 // Keeps the heavy overlay data (60 Hz) away from the director graphics in OBS and the other way round.
 export type WsScope = 'overlay' | 'director' | 'setup'
 export const WS_SCOPE_PARAM = 'scope'
+// An overlay page also names its overlay, then it gets no live data of the others.
+export const WS_OVERLAY_PARAM = 'overlay'
 export const DIRECTOR_CHANNEL_PREFIX = 'director:'
 
-export function wsUrl(host: string, scope: WsScope): string {
-  return `ws://${host}/?${WS_SCOPE_PARAM}=${scope}`
+export function wsUrl(host: string, scope: WsScope, overlayId?: OverlayId): string {
+  const params = new URLSearchParams({ [WS_SCOPE_PARAM]: scope })
+  if (overlayId) params.set(WS_OVERLAY_PARAM, overlayId)
+  return `ws://${host}/?${params}`
 }
 
 // --- Setup cover (OBS source that covers the car setup) -------------------
@@ -798,13 +783,13 @@ export const IPC = {
   EDIT_MODE_SET: 'edit-mode:set',
   ACCENT_COLOR_SET: 'accent-color:set',
   COLOR_CORRECTION_MODE_SET: 'color-correction-mode:set',
+  UPDATE_MODE_SET: 'update-mode:set',
   TARGET_LAP_TIME_SET: 'target-lap-time:set',
   SIMULATOR_SET: 'simulator:set',
   OVERLAY_BOUNDS_SET: 'overlay:set-bounds',
   OVERLAY_CONTENT_SIZE_SET: 'overlay:set-content-size',
   OVERLAY_SETTINGS_GET: 'overlay-settings:get',
   OVERLAY_SETTINGS_SET: 'overlay-settings:set',
-  DRIVER_STATS_GET_ALL: 'driver-stats:get-all',
   CONNECTION_STATUS_GET: 'connection-status:get',
   CLIPBOARD_WRITE: 'clipboard:write',
   SETUP_COVER_GET: 'setup-cover:get',

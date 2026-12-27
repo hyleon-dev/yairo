@@ -137,6 +137,7 @@ All graphics are served by YAiRO itself at `http://127.0.0.1:4380`, for example 
 2. Enter the size in the **properties of the source** (width and height), do not resize the source by dragging it. The graphic fits itself completely into the source and stays sharp, because the page renders at the source size.
 3. The size shown in Setup is the best fit. Any size with the same aspect ratio works, e.g. half or double. The **size calculator** next to it computes width and height for a scale in percent. The scale is saved in the preset and only changes the numbers shown, not the graphic.
 4. If the source has a different shape, there is free space. The **align** buttons in Setup (left/center/right, top/middle/bottom) decide where the graphic sits in it. This applies immediately, without touching OBS.
+5. Keep **Page permissions** in the source properties on the default (**Read access to OBS status information**). The [video feed](#video-feed) and all scenes show pages of other sites. With more rights such a page could switch your scenes or stop your stream.
 
 For scenes, use one browser source with the size of your canvas, e.g. 1920 × 1080 or 3840 × 2160.
 
@@ -319,7 +320,7 @@ Shows the webcam of the driver on camera. In a team race every driver shares a w
 - **Show the driver name** puts the name into the lower left corner, with the class color. Off by default.
 - **Keep connected while hidden** keeps the last feed running while the graphic is off air, a replay plays or a driver without a feed is on camera. It ends when a driver with another feed comes on camera. Without it the page connects again each time, and webcam sites often start with a low resolution then. Sound runs on too. Off by default.
 - The graphic is hidden for drivers without a feed and during replays, because the webcam is always live.
-- Any `http` or `https` page works, unless the site forbids to be shown inside other pages.
+- Any `http` or `https` page works, unless the site forbids to be shown inside other pages. Pop-ups and downloads of the page are blocked.
 - Only the feed of the driver on camera is loaded, so it can take a moment to appear after a camera change.
 - In OBS, switch off **Shutdown source when not visible** and **Refresh browser when scene becomes active** for this source. Both end the connection when OBS hides the source or changes the scene.
 - Picture stays blurry: VDO.Ninja fits the resolution to the size of the graphic. Add `&scale=100` to the address.

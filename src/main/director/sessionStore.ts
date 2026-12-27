@@ -1,85 +1,24 @@
-import { createHash } from 'crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs'
-import { join } from 'path'
 import type { DirectorFrame } from '../../shared/director'
 import { SessionWatch } from '../../shared/sessionWatch'
+import { parseSessionFile, restoreRejection, SESSION_FILE_VERSION, type CurrentSession, type SavedSession } from '../sessionFiles'
 import type { DirectorTrackingData, DirectorTrackingExport } from '../sim/core/director'
-import type { DirectorMainData, SavedCar } from './directorService'
+import type { DirectorMainData } from './directorService'
 
 // Saves the director tracking data per session and restores it after a crash or restart.
 // Plan: dev-docs/tv-director-features/session-persistence.md
 
-export const SESSION_FILE_VERSION = 1
-const MAX_AGE_MS = 26 * 60 * 60 * 1000
-const CLEANUP_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const MIN_ROSTER_SHARE = 0.8
-
-export interface SavedDirectorSession {
-  version: number
-  sim: string
-  sessionKey: string
-  savedAt: number
-  sessionTimeSec: number
-  cars: SavedCar[]
+export interface SavedDirectorSession extends SavedSession {
   worker: DirectorTrackingData
   main: DirectorMainData
 }
 
-export interface CurrentSession {
-  sim: string
-  sessionKey: string
-  sessionTimeSec: number
-  cars: SavedCar[]
-}
-
-// Readable start plus a hash, because keys hold track and server names.
-export function sessionFileName(sim: string, sessionKey: string): string {
-  const readable = sessionKey
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-  const hash = createHash('sha1').update(sessionKey).digest('hex').slice(0, 8)
-  return `${sim}-${readable}-${hash}.json`
-}
-
-// Why the saved data does not fit the current session, null if it fits.
-// A smaller session time means a restart or a new event with the same key. The same time is fine,
-// LMU stops the time while the game is paused.
-export function restoreRejection(saved: SavedDirectorSession, current: CurrentSession, nowMs: number): string | null {
-  if (saved.version !== SESSION_FILE_VERSION) return `file version ${saved.version}`
-  if (saved.sim !== current.sim || saved.sessionKey !== current.sessionKey) return 'other session'
-  if (nowMs - saved.savedAt > MAX_AGE_MS || nowMs < saved.savedAt) return 'too old'
-  if (current.sessionTimeSec < saved.sessionTimeSec) {
-    return `session time ${current.sessionTimeSec.toFixed(1)} s is before the saved ${saved.sessionTimeSec.toFixed(1)} s`
-  }
-  if (saved.cars.length === 0) return null
-  const numbers = new Map(current.cars.map((car) => [car.carIdx, car.carNumber]))
-  const found = saved.cars.filter((car) => numbers.get(car.carIdx) === car.carNumber).length
-  return found / saved.cars.length >= MIN_ROSTER_SHARE ? null : `only ${found} of ${saved.cars.length} cars found`
-}
-
 const isArray = (value: unknown): value is unknown[] => Array.isArray(value)
 
-// Own file, but a broken one must not reach the worker. Checks the shape only.
 export function parseSavedSession(text: string): SavedDirectorSession | null {
-  let doc: unknown
-  try {
-    doc = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (typeof doc !== 'object' || doc === null) return null
-  const d = doc as Partial<SavedDirectorSession>
-  const worker = d.worker as Partial<DirectorTrackingData> | undefined
-  const main = d.main as Partial<DirectorMainData> | undefined
+  const doc = parseSessionFile(text)
+  const worker = doc?.worker as Partial<DirectorTrackingData> | undefined
+  const main = doc?.main as Partial<DirectorMainData> | undefined
   const valid =
-    typeof d.version === 'number' &&
-    typeof d.sim === 'string' &&
-    typeof d.sessionKey === 'string' &&
-    typeof d.savedAt === 'number' &&
-    typeof d.sessionTimeSec === 'number' &&
-    isArray(d.cars) &&
     !!worker &&
     isArray(worker.pitStops) &&
     isArray(worker.startClassPositions) &&
@@ -89,77 +28,21 @@ export function parseSavedSession(text: string): SavedDirectorSession | null {
     !!main &&
     isArray(main.log) &&
     typeof main.nextEventId === 'number'
-  return valid ? (doc as SavedDirectorSession) : null
+  return valid ? (doc as unknown as SavedDirectorSession) : null
 }
 
 export interface SessionFiles {
-  load(sim: string, sessionKey: string): SavedDirectorSession | null
+  load(sim: string, sessionKey: string): Promise<SavedDirectorSession | null>
   save(doc: SavedDirectorSession): void
   remove(sim: string, sessionKey: string): void
   // Keeps a file that was not restored, instead of overwriting it with the next save.
   setAside(sim: string, sessionKey: string): void
 }
 
-export class SessionStore implements SessionFiles {
-  constructor(private dir: string) {}
-
-  load(sim: string, sessionKey: string): SavedDirectorSession | null {
-    const filePath = join(this.dir, sessionFileName(sim, sessionKey))
-    try {
-      return existsSync(filePath) ? parseSavedSession(readFileSync(filePath, 'utf-8')) : null
-    } catch (err) {
-      console.error(`Failed to read director session "${filePath}":`, err)
-      return null
-    }
-  }
-
-  // Temp file + rename, so a crash never leaves a half-written file.
-  save(doc: SavedDirectorSession): void {
-    const filePath = join(this.dir, sessionFileName(doc.sim, doc.sessionKey))
-    const tempPath = `${filePath}.tmp`
-    try {
-      mkdirSync(this.dir, { recursive: true })
-      writeFileSync(tempPath, JSON.stringify(doc), 'utf-8')
-      renameSync(tempPath, filePath)
-    } catch (err) {
-      console.error(`Failed to save director session "${filePath}":`, err)
-    }
-  }
-
-  remove(sim: string, sessionKey: string): void {
-    const filePath = join(this.dir, sessionFileName(sim, sessionKey))
-    try {
-      if (existsSync(filePath)) unlinkSync(filePath)
-    } catch (err) {
-      console.error(`Failed to delete director session "${filePath}":`, err)
-    }
-  }
-
-  setAside(sim: string, sessionKey: string): void {
-    const filePath = join(this.dir, sessionFileName(sim, sessionKey))
-    try {
-      if (existsSync(filePath)) renameSync(filePath, filePath.replace(/\.json$/, '.rejected.json'))
-    } catch (err) {
-      console.error(`Failed to set aside director session "${filePath}":`, err)
-    }
-  }
-
-  cleanup(nowMs: number): void {
-    if (!existsSync(this.dir)) return
-    for (const name of readdirSync(this.dir)) {
-      const filePath = join(this.dir, name)
-      try {
-        if (nowMs - statSync(filePath).mtimeMs > CLEANUP_AGE_MS) unlinkSync(filePath)
-      } catch (err) {
-        console.error(`Failed to clean up director session "${filePath}":`, err)
-      }
-    }
-  }
-}
-
 export interface SessionPersistenceHost {
   exportMain(): DirectorMainData
-  restore(saved: SavedDirectorSession): void
+  // workerOnly: only the sim worker lost its data, log and selection are still there.
+  restore(saved: SavedDirectorSession, workerOnly: boolean): void
   // New session without restored data. Hides the notice of an older restore.
   sessionChanged(): void
 }
@@ -169,6 +52,11 @@ export class SessionPersistence {
   private watch = new SessionWatch()
   // Until the check ran, a save for the current session would overwrite the saved data.
   private checkPending = false
+  private loading = false
+  // Changes with each check, so an older one that is still loading does nothing.
+  private checkId = 0
+  // Session that was running when the sim worker crashed.
+  private crashedKey: string | null = null
   private sim: string | null = null
 
   constructor(
@@ -181,6 +69,15 @@ export class SessionPersistence {
   reset(): void {
     this.watch.reset()
     this.checkPending = false
+    this.crashedKey = null
+    this.cancelLoading()
+  }
+
+  // The new worker starts without data. The next frame of the same session brings it back.
+  workerCrashed(): void {
+    const key = this.watch.currentKey
+    this.reset()
+    this.crashedKey = key
   }
 
   handleFrame(frame: DirectorFrame): void {
@@ -190,23 +87,46 @@ export class SessionPersistence {
     this.sim = frame.sim
     if (this.watch.changed(session.sessionKey, session.timeSec, false)) {
       this.checkPending = true
-      this.host.sessionChanged()
+      this.cancelLoading()
+      if (session.sessionKey !== this.crashedKey) {
+        this.crashedKey = null
+        this.host.sessionChanged()
+      }
     }
     // The sim can send empty frames right after connecting.
-    if (!this.checkPending || frame.cars.length === 0) return
+    if (!this.checkPending || this.loading || frame.cars.length === 0) return
+    this.loading = true
+    void this.restoreSaved(frame, this.checkId)
+  }
+
+  private cancelLoading(): void {
+    this.loading = false
+    this.checkId++
+  }
+
+  private async restoreSaved(frame: DirectorFrame, checkId: number): Promise<void> {
+    const { session } = frame
+    const saved = await this.files.load(frame.sim, session.sessionKey)
+    if (checkId !== this.checkId) return
+    this.loading = false
     this.checkPending = false
-    const saved = this.files.load(frame.sim, session.sessionKey)
+    const workerOnly = this.crashedKey !== null
+    this.crashedKey = null
     const current: CurrentSession = {
       sim: frame.sim,
       sessionKey: session.sessionKey,
       sessionTimeSec: session.timeSec,
       cars: frame.cars.map((car) => ({ carIdx: car.carIdx, carNumber: car.carNumber }))
     }
-    if (!saved) return
+    if (!saved) {
+      // A leftover replay file would mix with the new data.
+      this.files.setAside(frame.sim, session.sessionKey)
+      return
+    }
     const rejection = restoreRejection(saved, current, this.now())
     if (rejection === null) {
       console.log(`[director] restored session data saved at ${new Date(saved.savedAt).toLocaleTimeString()}`)
-      this.host.restore(saved)
+      this.host.restore(saved, workerOnly)
     } else {
       console.log(`[director] saved session data not restored: ${rejection}`)
       this.files.setAside(frame.sim, session.sessionKey)

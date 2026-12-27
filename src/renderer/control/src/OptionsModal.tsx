@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AnyOverlaySettings, ColorCorrectionMode, SimulatorId } from '../../../shared/types'
+import { UPDATE_MODES, type AnyOverlaySettings, type ColorCorrectionMode, type SimulatorId, type UpdateMode } from '../../../shared/types'
 import { messages } from '../../../shared/messages'
 import { Dropdown } from './Dropdown'
 import { ModalShell } from './Modals'
@@ -12,12 +12,14 @@ const mControl = messages.control
 interface Props {
   accentColor: string
   colorCorrectionMode: ColorCorrectionMode
+  updateMode: UpdateMode
   simulator: SimulatorId
   // Shown in the preview, the accent marks position, player row and border there.
   relativeSettings: AnyOverlaySettings | undefined
   targetLapTimeSec: number
   onAccentColorChange: (hex: string) => void
   onColorCorrectionModeChange: (mode: ColorCorrectionMode) => void
+  onUpdateModeChange: (mode: UpdateMode) => void
   onCenterOverlays: () => void
   onClose: () => void
 }
@@ -25,11 +27,13 @@ interface Props {
 export function OptionsModal({
   accentColor,
   colorCorrectionMode,
+  updateMode,
   simulator,
   relativeSettings,
   targetLapTimeSec,
   onAccentColorChange,
   onColorCorrectionModeChange,
+  onUpdateModeChange,
   onCenterOverlays,
   onClose
 }: Props) {
@@ -71,6 +75,19 @@ export function OptionsModal({
 
         <section className="cc-group">
           <h3 className="cc-group-title">{m.groupOverlays}</h3>
+          <div className="cc-option">
+            <span className="cc-option-label">
+              {m.updateMode}
+              <span className="cc-option-hint">{m.updateModeHint}</span>
+            </span>
+            <Dropdown
+              className="cc-option-control"
+              ariaLabel={m.updateMode}
+              value={updateMode}
+              options={UPDATE_MODES.map((mode) => ({ value: mode, label: m.updateModeOptions[mode] }))}
+              onChange={(mode) => onUpdateModeChange(mode as UpdateMode)}
+            />
+          </div>
           <div className="cc-option">
             <span className="cc-option-label">{m.overlayPositions}</span>
             <button type="button" className="secondary-btn cc-option-control" onClick={onCenterOverlays}>

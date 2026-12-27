@@ -1,24 +1,84 @@
 name: Release
 
-# Triggered by pushing a tag like "v1.2.3": builds the Windows NSIS installer
-# and attaches it to a new GitHub release. Pre-release tags ("v1.2.3-pre1",
-# see prerelease.yml) are excluded, those are handled by their own workflow.
+# Triggered by pushing a tag: builds the Windows NSIS installer and attaches it
+# to a new GitHub release. "v1.2.3" makes a release, "v1.2.3-pre1" a pre-release.
 on:
   push:
     tags:
       - 'v*'
-      - '!v*-pre*'
 
+env:
+  IS_PRERELEASE: ${{ contains(github.ref_name, '-pre') }}
+
+# No write access by default, only the publish job gets it.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  # Runs the install scripts of all npm packages, so it must not be able to
+  # write to the repo.
+  build:
     runs-on: windows-latest
     steps:
+      # Actions are pinned to a commit, a tag could be moved to other code.
+      # Dependabot updates them (.github/dependabot.yml).
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # A failure stops the release, nothing is published then.
+      - name: Typecheck
+        run: npx tsc -b tsconfig.json --force
+
+      - name: Test
+        run: npm test
+
+      # Keeps the installer filename/app version in sync with the tag.
+      # Working-tree only, not committed back.
+      - name: Sync package.json version with tag
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      - name: Build Windows installer
+        run: npm run build:win
+
+      - name: Create checksums
+        shell: bash
+        working-directory: dist
+        run: sha256sum *.exe > SHA256SUMS.txt
+
+      - name: Upload installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For the attestation, it proves that this workflow built the installer.
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
           # A shallow fetch (the default) makes actions/checkout resolve tags
           # as lightweight refs, dropping the annotated tag's own message
           # object (see https://github.com/actions/checkout/issues/290) -
@@ -26,29 +86,14 @@ jobs:
           # sees "tag", not "commit".
           fetch-depth: 0
 
-      # A real release supersedes every pre-release that came before it, so
-      # once we're building one, none of the old pre-release GitHub releases
-      # should stick around. --cleanup-tag also removes the underlying
-      # pre-release git tag on the remote, so it won't show up as the
-      # "previous tag" for the changelog step below either.
-      - name: Delete old pre-releases
-        shell: bash
-        run: |
-          gh release list --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' |
-            while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       # fetch-depth: 0 alone isn't enough: actions/checkout still creates the
       # local refs/tags/<name> ref pointing directly at the tag's peeled
       # commit SHA (not the annotated tag object).
       # A real "fetch --tags" re-resolves the ref to the actual tag object -
       # --force is required to overwrite  the (wrong) local ref that checkout
-      # already created. --prune --prune-tags additionally drops local tags
-      # (e.g. the pre-release tags just deleted above) that no longer exist
-      # on the remote, so git describe below doesn't still see them.
+      # already created.
       - name: Re-fetch tags as real tag objects
-        run: git fetch --tags --force --prune --prune-tags origin
+        run: git fetch --tags --force origin
 
       # Uses "[<tag>] <annotated tag message>" as the release title, if there
       # is a message (git tag -a v1.2.0 -m "My Title") - falls back to just
@@ -77,15 +122,18 @@ jobs:
       # previous tag instead. Commits are grouped by the leading word of
       # their subject (our own loose convention, e.g. "added ...",
       # "fixed ..."), Keep-a-Changelog style - anything that doesn't match
-      # a known keyword falls into "Other".
+      # a known keyword falls into "Other". A real release
+      # skips pre-release tags and lists everything since the last real one.
       - name: Build changelog from commits since last tag
         id: changelog
         shell: bash
         run: |
-          previous_tag=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || echo "")
+          exclude=()
+          if [ "$IS_PRERELEASE" = false ]; then exclude=(--exclude 'v*-pre*'); fi
+          previous_tag=$(git describe --tags --abbrev=0 "${exclude[@]}" "$GITHUB_REF_NAME^" 2>/dev/null || echo "")
           range="${previous_tag:+$previous_tag..}$GITHUB_REF_NAME"
 
-          # A commit only touching docs/repo-meta/tooling files (README + its
+          # A commit only touching docs/repo-meta/tooling files (README, docs,
           # screenshots, CI workflows, issue templates, .gitignore, TS/build
           # config, dev-only scripts) is noise for a changelog, skip it.
           # But only if EVERY changed file matches that, so a commit that 
@@ -93,7 +141,7 @@ jobs:
           is_docs_only_commit() {
             local files
             files=$(git diff-tree --no-commit-id --name-only -r "$1")
-            [ -n "$files" ] && ! grep -qvE '^(README\.md|media/|\.github/|\.gitignore$|tsconfig(\.\w+)?\.json$|electron\.vite\.config\.ts$|scripts/)' <<< "$files"
+            [ -n "$files" ] && ! grep -qvE '^(README\.md|docs/|media/|\.github/|\.gitignore$|tsconfig(\.\w+)?\.json$|electron\.vite\.config\.ts$|scripts/)' <<< "$files"
           }
 
           added=() changed=() fixed=() removed=() other=()
@@ -137,27 +185,45 @@ jobs:
             echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Download installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 20
-          cache: npm
+          name: installer
+          path: installer
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Verify checksums
+        working-directory: installer
+        run: sha256sum --check SHA256SUMS.txt
 
-      # Keeps the installer filename/app version in sync with the tag.
-      # Working-tree only, not committed back.
-      - name: Sync package.json version with tag
-        shell: bash
-        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - name: Attest installer
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: installer/*.exe
 
-      - name: Build Windows installer
-        run: npm run build:win
-
+      # Title and changelog hold text of commits, so they come in as variables
+      # and not as part of the script.
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: ${{ steps.tag.outputs.title }}
-          body: ${{ steps.changelog.outputs.changelog }}
-          files: dist/*.exe
+        run: |
+          gh release create "$GITHUB_REF_NAME" installer/*.exe installer/SHA256SUMS.txt \
+            --verify-tag \
+            --title "$TITLE" \
+            --notes "$CHANGELOG" \
+            --prerelease="$IS_PRERELEASE"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ steps.tag.outputs.title }}
+          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
+
+      # A real release supersedes every pre-release that came before it, so
+      # none of the old pre-release GitHub releases should stick around.
+      # --cleanup-tag also removes the underlying pre-release git tag on the
+      # remote. Last step, so a failed build does not delete anything.
+      - name: Delete old pre-releases
+        if: env.IS_PRERELEASE == 'false'
+        run: |
+          gh release list --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' |
+            while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

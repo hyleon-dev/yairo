@@ -1,6 +1,7 @@
 import { createHash } from 'crypto'
 import WebSocket from 'ws'
-import type { ObsConnectionState } from '../../shared/obs'
+import { obsUrl, type ObsConnectionState } from '../../shared/obs'
+import { isRecord } from '../../shared/utils'
 
 // obs-websocket v5 protocol: https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md
 const OP_HELLO = 0
@@ -40,11 +41,6 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>
 }
 
-interface Message {
-  op: number
-  d: Record<string, unknown>
-}
-
 // Connects to OBS and tries again every 5 s until close().
 export class ObsClient {
   private socket: ObsSocket | null = null
@@ -61,7 +57,12 @@ export class ObsClient {
 
   connect(host: string, port: number, password: string): void {
     this.close()
-    this.target = { url: `ws://${host}:${port}`, password }
+    const url = obsUrl(host, port)
+    if (url === null) {
+      this.handlers.onState('error', `"${host}" is not a valid host`)
+      return
+    }
+    this.target = { url, password }
     this.open()
   }
 
@@ -94,7 +95,14 @@ export class ObsClient {
     const target = this.target
     if (!target) return
     this.handlers.onState('connecting', this.lastError)
-    const socket = this.createSocket(target.url)
+    let socket: ObsSocket
+    try {
+      socket = this.createSocket(target.url)
+    } catch (error) {
+      this.target = null
+      this.handlers.onState('error', (error as Error).message)
+      return
+    }
     this.socket = socket
     socket.on('message', (data) => {
       if (this.socket === socket) this.handleMessage(socket, String(data))
@@ -117,13 +125,14 @@ export class ObsClient {
   }
 
   private handleMessage(socket: ObsSocket, text: string): void {
-    let message: Message
+    let message: unknown
     try {
-      message = JSON.parse(text) as Message
+      message = JSON.parse(text)
     } catch {
       return
     }
-    const d = message.d ?? {}
+    if (!isRecord(message)) return
+    const d = isRecord(message.d) ? message.d : {}
     switch (message.op) {
       case OP_HELLO: {
         const auth = d.authentication as { challenge: string; salt: string } | undefined

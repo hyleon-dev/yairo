@@ -19,7 +19,7 @@ Get the Windows installer (`yairo-<version>.exe`) from the [latest release](http
 
 Choose your simulator with the switch at the top of the Control Center. Only the selected simulator is read, there is no auto-detection.
 
-Every simulator keeps its own settings in [presets](#presets): overlay positions and sizes, enabled overlays, all overlay options (columns, scale, opacity, ...) and the target lap time. The accent color and the color correction filter are global and apply to all simulators.
+Every simulator keeps its own settings in [presets](#presets): overlay positions and sizes, enabled overlays, all overlay options (columns, scale, opacity, ...) and the target lap time. The accent color, the color correction filter and the [update mode](#update-mode) are global and apply to all simulators.
 
 In LMU, all overlays hide automatically while you are in the main menu and come back as soon as you join a session.
 
@@ -185,7 +185,7 @@ An OBS browser source that covers your car setup for your viewers. You still see
 - LMU: covers the stream in the whole garage menu, because LMU doesn't tell which page is open
 - Use your own image (WebP, PNG or JPG, up to 20 MB) or the default one. Transparent parts of the image show the game. The image is always shown whole, so with another shape than the source the rest stays uncovered.
 - The border around the image uses the accent color of the Control Center
-- Start YAiRO before OBS, otherwise refresh the browser source
+- You can start YAiRO and OBS in any order, but the setup is only covered once YAiRO runs
 - Keep `Shutdown source when not visible` off in the source properties
 - If you close YAiRO while the setup is covered, it stays covered until YAiRO runs again
 
@@ -243,6 +243,7 @@ The "Options" button in the footer of the Control Center opens the app-wide opti
 
 - [Accent color](#accent-color)
 - [Color correction filter](#color-correction-filter)
+- [Update mode](#update-mode)
 - Center overlays: moves all overlays to the center of the main screen, e.g. when an overlay got lost off screen. Hidden overlays are moved too, but stay hidden.
 
 Overlays on a disconnected monitor are shown on the main screen automatically. Their saved position stays, so after a restart with the monitor connected again they are back in their old place.
@@ -257,6 +258,21 @@ Overlays on a disconnected monitor are shown on the main screen automatically. T
 - Opens in place in the options, a preview of the Relative overlay shows the color
 - Applies and saves right away. "Undo" goes back to the color from when the options were opened
 - Reset to default orange
+- Applies to all simulators
+
+### Update mode
+
+Drawing the overlays costs the simulator some fps. Choose under "Updates" how often they are drawn:
+
+| Overlay | Normal | Performance |
+|---|---|---|
+| Telemetry, Lap timer, Delta bar | Every update of the simulator | 30 times per second |
+| Relative, Trackmap | Every update of the simulator | 15 times per second |
+| Standings, Fuel, Incidents, Tires, Damage | Every update of the simulator | 4 times per second |
+| Flags | At once | At once |
+
+- iRacing sends 60 updates per second, LMU 30
+- Also applies to overlays in OBS or a browser, but not to the graphics of the TV Director
 - Applies to all simulators
 
 ### Accessibility
@@ -277,6 +293,13 @@ I'm not colorblind and don't know anyone who is, so I can't test this feature pr
 ### Stint laps
 Neither iRacing nor LMU provide this info. YAiRO counts the laps itself.
 If YAiRO is not running while the car pits (e.g. you turn off your PC during a 24h race), the stop is missed and the stint laps keep counting up after you start YAiRO again.
+
+### Restart during a session
+YAiRO saves the average lap times, the stint laps and your fuel use every 60 seconds and when you close it. Start it again in the same session and the overlays continue with this data. Laps and pit stops while YAiRO was not running are missing.
+
+Data older than 26 hours is not used, and nothing is saved while a replay plays.
+
+Overlays in OBS are hidden while YAiRO is not running and come back by themselves, you don't have to refresh the browser sources.
 
 ### Car numbers in LMU
 In LMU the car number belongs to the livery. Online, several drivers often use the same official livery, so the same number can appear more than once in the standings. This is how LMU reports it.
@@ -427,27 +450,28 @@ npm run build:win
 
 ### Releases
 
-Releases and pre-releases are both built by GitHub Actions
-([`release.yml`](.github/workflows/release.yml) /
-[`prerelease.yml`](.github/workflows/prerelease.yml)), triggered by pushing a
-git tag. Both workflows do the same thing: sync `package.json`'s version to
-the tag, build the Windows installer, and create a GitHub release with the
-installer attached and a changelog generated from the commit messages since
-the previous tag (grouped into Added/Changed/Fixed/Removed/Other by the
-leading word of the commit subject).
+Releases and pre-releases are built by GitHub Actions
+([`release.yml`](.github/workflows/release.yml)), triggered by pushing a git
+tag. The tag name decides what you get:
 
-Which workflow runs depends on the tag name:
+- `vX.Y.Z` (e.g. `v1.2.3`): a normal release.
+- `vX.Y.Z-preN` (e.g. `v1.2.3-pre1`): a pre-release.
 
-- `vX.Y.Z` (e.g. `v1.2.3`) → `release.yml`, creates a normal release.
-- `vX.Y.Z-preN` (e.g. `v1.2.3-pre1`) → `prerelease.yml`, creates a GitHub
-  pre-release instead.
+The workflow runs the typecheck and the tests, syncs the version in
+`package.json` to the tag and builds the Windows installer. If a step fails,
+nothing is published. The release contains the installer, its checksum
+(`SHA256SUMS.txt`) and a changelog from the commit messages, grouped into
+Added/Changed/Fixed/Removed/Other by the first word of the commit subject.
+Commits that only change docs or tooling are left out.
 
-When a normal release is pushed, `release.yml` first deletes every existing
-pre-release (release entry and git tag) before building the changelog. This
-keeps old pre-releases from lingering around once a real release supersedes
-them, and makes the release's changelog look as if the pre-releases never
-existed (commits made during a pre-release phase simply show up in the next
-real release's changelog instead).
+A normal release lists all changes since the last normal release. After it is
+published, all pre-releases (release entry and git tag) are deleted.
+
+To check that an installer was built by this workflow:
+
+```bash
+gh attestation verify yairo-1.2.3.exe --repo hyleon-dev/yairo
+```
 
 ### Preset file format (`.yairo`)
 

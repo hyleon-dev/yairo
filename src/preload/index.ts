@@ -1,13 +1,18 @@
 import type { ObsConnectionUpdate, ObsStatus } from '../shared/obs'
 import { contextBridge, ipcRenderer } from 'electron'
-import { DIRECTOR_PRESET_CHANNELS, IPC, OVERLAY_PRESET_CHANNELS, overlaySettingsChannel } from '../shared/types'
+import {
+  DIRECTOR_PRESET_CHANNELS,
+  IPC,
+  OVERLAY_PRESET_CHANNELS,
+  OVERLAY_WINDOW_ARG,
+  overlaySettingsChannel
+} from '../shared/types'
 import type {
   AnyOverlaySettings,
   AppConfig,
   CameraTarget,
   ColorCorrectionMode,
   ConnectionStatus,
-  DriverStatsData,
   FlagsData,
   NewsEntry,
   OverlayBounds,
@@ -24,6 +29,7 @@ import type {
   TelemetryData,
   TrackMapData,
   TrackShape,
+  UpdateMode,
   UpdateStatus,
   SetupCoverImageResult,
   SetupCoverState
@@ -263,8 +269,6 @@ const api = {
   // --- one-off queries ---
   getConfig: (): Promise<AppConfig> => ipcRenderer.invoke(IPC.CONFIG_GET),
 
-  getDriverStats: (): Promise<DriverStatsData> => ipcRenderer.invoke(IPC.DRIVER_STATS_GET_ALL),
-
   getConnectionStatus: (): Promise<ConnectionStatus> => ipcRenderer.invoke(IPC.CONNECTION_STATUS_GET),
 
   getUpdateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke(IPC.UPDATE_STATUS_GET),
@@ -294,6 +298,8 @@ const api = {
 
   setColorCorrectionMode: (mode: ColorCorrectionMode): Promise<AppConfig> =>
     ipcRenderer.invoke(IPC.COLOR_CORRECTION_MODE_SET, mode),
+
+  setUpdateMode: (mode: UpdateMode): Promise<AppConfig> => ipcRenderer.invoke(IPC.UPDATE_MODE_SET, mode),
 
   setTargetLapTimeSec: (targetLapTimeSec: number): Promise<AppConfig> =>
     ipcRenderer.invoke(IPC.TARGET_LAP_TIME_SET, targetLapTimeSec),
@@ -396,4 +402,27 @@ const api = {
 
 export type OverlayApi = typeof api
 
-contextBridge.exposeInMainWorld('overlayApi', api)
+// Overlay windows only show data. Extend the list if an overlay needs more.
+const OVERLAY_WINDOW_API = [
+  'getConfig',
+  'getConnectionStatus',
+  'getOverlaySettings',
+  'getTrackShape',
+  'setOverlayContentSize',
+  'onConfigUpdated',
+  'onConnectionStatus',
+  'onFlags',
+  'onOverlaySettings',
+  'onRelative',
+  'onStandings',
+  'onTelemetry',
+  'onTrackMap',
+  'onTrackShape'
+] as const satisfies readonly (keyof OverlayApi)[]
+
+const isOverlayWindow = process.argv.includes(OVERLAY_WINDOW_ARG)
+
+contextBridge.exposeInMainWorld(
+  'overlayApi',
+  isOverlayWindow ? Object.fromEntries(OVERLAY_WINDOW_API.map((key) => [key, api[key]])) : api
+)

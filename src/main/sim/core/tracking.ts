@@ -1,21 +1,17 @@
-import type { DriverLapCompletedEvent } from '../../../shared/types'
 import { SessionWatch } from '../../../shared/sessionWatch'
 import type { SimSnapshot } from '../snapshot'
 
 const lastLapsCompletedByCarIdx = new Map<number, number>()
 
-// Sum/count of every lap time recorded this session, keyed by driverId.
+// Only laps of the current session, iRacing provides no average lap time.
 const lapTimeStatsByDriverId = new Map<number, { sum: number; count: number }>()
 const lapStatsSession = new SessionWatch()
 
-export function checkLapCompletions(snap: SimSnapshot): DriverLapCompletedEvent[] {
-  const { sessionKey, sessionTimeSec, sessionType, trackId, trackName } = snap.session
-
-  // Average lap time is scoped to the current session only. For example,
-  // switching from Qualify to Race must not carry qualifying laps into the race average.
-  if (lapStatsSession.changed(sessionKey, sessionTimeSec, snap.isReplay === true)) lapTimeStatsByDriverId.clear()
-
-  const events: DriverLapCompletedEvent[] = []
+export function updateLapStats(snap: SimSnapshot): void {
+  // Qualifying laps must not count into the race average.
+  if (lapStatsSession.changed(snap.session.sessionKey, snap.session.sessionTimeSec, snap.isReplay === true)) {
+    lapTimeStatsByDriverId.clear()
+  }
 
   for (const car of snap.cars) {
     if (!car.isLive) continue
@@ -23,34 +19,15 @@ export function checkLapCompletions(snap: SimSnapshot): DriverLapCompletedEvent[
     const current = car.lapsCompleted
     const previous = lastLapsCompletedByCarIdx.get(car.carIdx)
 
-    if (previous !== undefined && current > previous && car.driverId !== undefined) {
-      const lapTimeSec = car.lastLapTime
-      if (lapTimeSec > 0) {
-        const stats = lapTimeStatsByDriverId.get(car.driverId) ?? { sum: 0, count: 0 }
-        stats.sum += lapTimeSec
-        stats.count += 1
-        lapTimeStatsByDriverId.set(car.driverId, stats)
-
-        events.push({
-          custId: car.driverId,
-          driverName: car.driverName,
-          entry: {
-            lapTimeSec,
-            trackId,
-            trackName,
-            carId: car.carId,
-            carName: car.carName,
-            sessionType,
-            recordedAt: Date.now()
-          }
-        })
-      }
+    if (previous !== undefined && current > previous && car.driverId !== undefined && car.lastLapTime > 0) {
+      const stats = lapTimeStatsByDriverId.get(car.driverId) ?? { sum: 0, count: 0 }
+      stats.sum += car.lastLapTime
+      stats.count += 1
+      lapTimeStatsByDriverId.set(car.driverId, stats)
     }
 
     lastLapsCompletedByCarIdx.set(car.carIdx, current)
   }
-
-  return events
 }
 
 // -1 = no lap recorded yet for this driver this session (or no driver at all).
@@ -96,9 +73,14 @@ export function exportLapStats(): LapStatsState {
 }
 
 // keepCar is false for a car slot that now holds another car.
+// The TV director can restore an older state than the one in use, so the entry with more laps wins.
 export function importLapStats(state: LapStatsState, keepCar: (carIdx: number) => boolean): void {
-  for (const [driverId, stats] of state.lapTimeStats) lapTimeStatsByDriverId.set(driverId, { ...stats })
-  for (const [carIdx, lap] of state.lastPitLaps) if (keepCar(carIdx)) lastPitLapByCarIdx.set(carIdx, lap)
+  for (const [driverId, stats] of state.lapTimeStats) {
+    if (stats.count > (lapTimeStatsByDriverId.get(driverId)?.count ?? 0)) lapTimeStatsByDriverId.set(driverId, { ...stats })
+  }
+  for (const [carIdx, lap] of state.lastPitLaps) {
+    if (keepCar(carIdx) && lap > (lastPitLapByCarIdx.get(carIdx) ?? -1)) lastPitLapByCarIdx.set(carIdx, lap)
+  }
 }
 
 export function resetLapStats(): void {

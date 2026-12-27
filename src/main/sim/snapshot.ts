@@ -221,6 +221,8 @@ export interface SimSnapshot {
   isReplayFile?: boolean
   // Session time of the picture the sim shows, if it differs from sessionTimeSec. null = another session.
   pictureTimeSec?: number | null
+  // Even clock for the car positions. Only set if sessionTimeSec is uneven (iRacing replay file).
+  positionTimeSec?: number
   // Car of the person speaking on the radio, only what the user can hear. -1 = nobody.
   // Undefined if the sim does not provide it.
   radioCarIdx?: number

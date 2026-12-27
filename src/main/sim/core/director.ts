@@ -60,8 +60,8 @@ let lastSessionState: string | undefined
 let carNumbers = new Map<number, string>()
 let pendingImport: DirectorTrackingData | null = null
 let pendingCarNumbers = new Map<number, string>()
-// Counts tracker resets. The event detector starts fresh when it changes.
-let trackingEpoch = 0
+// Counts tracker resets. The event detector starts fresh when it changes, also after a restart of the worker.
+let trackingEpoch = Date.now()
 
 // Seek in a replay file: session time goes back, or forward more than in one tick.
 const REPLAY_JUMP_BACK_SEC = 1
@@ -92,7 +92,7 @@ export interface DirectorTrackingData extends LapStatsState {
   stints?: StintState
   // Missing in files saved before 21.12.2026.
   raceHistory?: RaceHistoryState
-  // Coarse record of the car values for the replay sync. Missing in files saved before 21.12.2026.
+  // Coarse record of the car values for the replay sync. An export holds only the new entries.
   replayRecord?: ReplayRecordState
   // Cars that took the chequered flag. Missing in files saved before 25.12.2026.
   finishedCars?: FinishState
@@ -105,7 +105,7 @@ export interface DirectorTrackingExport {
   data: DirectorTrackingData
 }
 
-// Null before the first tracked tick.
+// Null before the first tracked tick. Holds the replay entries only once, so call it only to save.
 export function exportDirectorTracking(
   sessionKey = trackedSession.currentKey,
   sessionTimeSec = trackedSession.lastTimeSec
@@ -125,7 +125,7 @@ export function exportDirectorTracking(
       onboardRpmMax: onboard.exportState(),
       stints: stints.exportState(),
       raceHistory: raceHistory.exportState(),
-      replayRecord: replayRecorder.exportState(),
+      replayRecord: replayRecorder.takeNewEntries(),
       finishedCars: finish.exportState(),
       ...exportLapStats()
     }

@@ -1,5 +1,6 @@
 // Shared types for the TV director mode (see dev-docs/plan-tv-director.md).
 
+import { isHexColor } from './color'
 import type { NumberRange } from './types'
 import { clamp, isRecord } from './utils'
 
@@ -638,7 +639,7 @@ export function graphicAlign(settings: DirectorSettings | null, id: BroadcastGra
 }
 
 export function isAllowedDirectorText(key: string, value: string): boolean {
-  if (key === 'accentColor') return /^#[0-9a-f]{6}$/i.test(value)
+  if (key === 'accentColor') return isHexColor(value)
   const options = DIRECTOR_SETTING_OPTIONS[key]
   return !options || options.includes(value)
 }

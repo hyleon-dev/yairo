@@ -19,6 +19,7 @@ import {
   type TrackShape
 } from '../../../shared/types'
 import { applyAccentColor, applyColorCorrectionMode } from './documentTheme'
+import { connectToServer, registerServiceWorker } from './serverPage'
 
 export interface OverlayBridgeState {
   telemetry: TelemetryData | null
@@ -150,11 +151,19 @@ function subscribeViaWebSocket(
   // No edit mode/dragging in the browser
   setEditMode(false)
 
-  const settingsChannel = overlaySettingsChannel(overlayId)
-  const socket = new WebSocket(wsUrl(window.location.host, 'overlay'))
+  const setConnection = (connected: boolean) => {
+    setConnected(connected)
+    if (connected) return
+    setTelemetry(null)
+    setStandings(null)
+    setRelative(null)
+    setTrackMap(null)
+    setFlags(null)
+  }
 
-  socket.addEventListener('message', (event) => {
-    const {channel, payload} = JSON.parse(event.data as string) as { channel: string; payload: unknown }
+  const settingsChannel = overlaySettingsChannel(overlayId)
+  const onMessage = (data: string) => {
+    const {channel, payload} = JSON.parse(data) as { channel: string; payload: unknown }
     switch (channel) {
       case IPC.TELEMETRY_UPDATE:
         setTelemetry(payload as TelemetryData)
@@ -175,14 +184,7 @@ function subscribeViaWebSocket(
         setFlags(payload as FlagsData)
         break
       case IPC.CONNECTION_STATUS:
-        setConnected((payload as ConnectionStatus).connected)
-        if (!(payload as ConnectionStatus).connected) {
-          setTelemetry(null)
-          setStandings(null)
-          setRelative(null)
-          setTrackMap(null)
-          setFlags(null)
-        }
+        setConnection((payload as ConnectionStatus).connected)
         break
       case IPC.CONFIG_UPDATED:
         // accentColor is a branding choice. It is applied for OBS/browser
@@ -197,7 +199,8 @@ function subscribeViaWebSocket(
         setSettings(payload as AnyOverlaySettings)
         break
     }
-  })
+  }
 
-  return () => socket.close()
+  registerServiceWorker()
+  return connectToServer(wsUrl(window.location.host, 'overlay', overlayId), onMessage, () => setConnection(false))
 }

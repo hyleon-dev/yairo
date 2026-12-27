@@ -1,4 +1,4 @@
-import type { ColorCorrectionMode, OverlayId, PresetImportError, SetupCoverImageError, SimulatorId } from './types'
+import type { ColorCorrectionMode, OverlayId, PresetImportError, SetupCoverImageError, SimulatorId, UpdateMode } from './types'
 
 // Without simulators the hint applies to every sim.
 export interface Hint {
@@ -18,6 +18,8 @@ export const messages = {
     loading: 'Loading configuration…',
     connected: (simName: string) => `${simName} connected`,
     disconnected: (simName: string) => `Waiting for ${simName}`,
+    serverFailed: (port: number) =>
+      `OBS and browser sources do not work, another program uses port ${port}. Close it and restart YAiRO`,
     simulatorHeading: 'Simulation',
     simulators: {
       iracing: { name: 'iRacing', setupHint: '' },
@@ -87,6 +89,9 @@ export const messages = {
     groupAppearance: 'Appearance',
     groupOverlays: 'Overlays',
     colorCorrectionHint: 'Applies to the overlays and this window',
+    updateMode: 'Updates',
+    updateModeHint: 'Performance updates less often for more fps',
+    updateModeOptions: { normal: 'Normal', performance: 'Performance' } as Record<UpdateMode, string>,
     close: 'Close'
   },
   news: {
@@ -312,12 +317,14 @@ export const messages = {
       'Add each graphic as its own browser source in OBS. Set the size in the source properties (width and height), ' +
       'not by dragging the source. The graphic scales itself to fit the source completely and stays sharp. ' +
       'The size shown is the best fit. Any size with the same aspect ratio works, e.g. half or double. ' +
-      'A source with a different shape leaves free space, the graphic then sits there as set by the align buttons.',
+      'A source with a different shape leaves free space, the graphic then sits there as set by the align buttons. ' +
+      'In OBS keep "Page permissions" of the source on the default, because the video feed shows pages of other sites.',
     scenesHeading: 'Scenes',
     scenesHint:
       'Ready-made 16:9 layouts with all graphics at fixed places. Add one browser source in OBS ' +
       'with the size of your canvas, e.g. 1920 × 1080 or 3840 × 2160. On air is still switched per graphic in the on air list. ' +
-      'The align setting of a graphic does not apply in a scene.',
+      'The align setting of a graphic does not apply in a scene. ' +
+      'In OBS keep "Page permissions" of the source on the default, because the video feed shows pages of other sites.',
     sizeHint: 'Best source size. Any size with the same aspect ratio works, the graphic fits itself in.',
     sizeCalcOpen: 'Size calculator for the OBS source',
     sizeCalcTitle: (name: string) => `${name}: OBS source size`,

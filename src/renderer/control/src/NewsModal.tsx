@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import { NEWS_BASE_URL, type NewsEntry, type UpdateStatus } from '../../../shared/types'
+import { isNewsImageUrl } from '../../../shared/links'
 import { messages } from '../../../shared/messages'
 import { ModalShell } from './Modals'
 
@@ -10,9 +11,12 @@ const m = messages.news
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 
 // Relative paths in a news file point to other files on the news branch.
-function resolveNewsUrl(url: string): string {
+function resolveNewsUrl(url: string, key: string): string {
   const safe = defaultUrlTransform(url)
-  return safe ? new URL(safe, NEWS_BASE_URL).href : ''
+  if (!safe) return ''
+  const { href } = new URL(safe, NEWS_BASE_URL)
+  // The host of an image sees the IP address of the user.
+  return key === 'src' && !isNewsImageUrl(href) ? '' : href
 }
 
 const markdownComponents: Components = {

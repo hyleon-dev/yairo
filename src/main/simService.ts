@@ -3,7 +3,6 @@ import { join } from 'path'
 import { Worker } from 'worker_threads'
 import type {
   CameraTarget,
-  DriverLapCompletedEvent,
   FlagsData,
   RelativeData,
   SimulatorId,
@@ -12,7 +11,7 @@ import type {
   TrackMapData,
   TrackShape
 } from '../shared/types'
-import type { CarAppearanceEntry, SimWorkerCommand, SimWorkerMessage } from './simWorkerMessages'
+import type { CarAppearanceEntry, SimWorkerCommand, SimWorkerData, SimWorkerMessage } from './simWorkerMessages'
 import type {
   BattlePair,
   DirectorCarStints,
@@ -26,6 +25,7 @@ import type {
 } from '../shared/director'
 import type { DirectorTrackingData, DirectorTrackingExport } from './sim/core/director'
 import type { SimReplayCommand } from './sim/snapshot'
+import { RestartLimit } from './restartLimit'
 
 // The worker checks for 'stop' once per loop iteration, well below this.
 const STOP_TIMEOUT_MS = 3000
@@ -45,10 +45,10 @@ interface SimServiceEvents {
   carAppearance: (data: CarAppearanceEntry[]) => void
   directorTrackingState: (sim: SimulatorId, state: DirectorTrackingExport) => void
   connected: () => void
-  disconnected: () => void
+  // crashed: the sim worker died and starts again on its own.
+  disconnected: (crashed: boolean) => void
+  crashed: () => void
   needsSetup: (value: boolean) => void
-  lapCompleted: (events: DriverLapCompletedEvent[]) => void
-  sessionHeartbeat: (sessionTimeRemainSec: number) => void
 }
 
 export declare interface SimService {
@@ -80,11 +80,18 @@ export class SimService extends EventEmitter {
     ).map((command) => [command.type, command])
   )
   private switching: Promise<void> = Promise.resolve()
+  private readonly restartLimit = new RestartLimit()
+  private restartTimer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(private sessionsDir: string) {
+    super()
+  }
 
   start(simulator: SimulatorId): void {
     if (this.worker) return // already started
 
-    const worker = new Worker(join(__dirname, 'simWorker.js'), { workerData: { simulator } })
+    const workerData: SimWorkerData = { simulator, sessionsDir: this.sessionsDir }
+    const worker = new Worker(join(__dirname, 'simWorker.js'), { workerData })
     this.worker = worker
 
     worker.on('message', (message: SimWorkerMessage) => {
@@ -96,7 +103,7 @@ export class SimService extends EventEmitter {
           break
         case 'disconnected':
           this.connected = false
-          this.emit('disconnected')
+          this.emit('disconnected', false)
           break
         case 'needs-setup':
           this.needsSetup = message.value
@@ -138,17 +145,14 @@ export class SimService extends EventEmitter {
         case 'track-shape':
           this.emit('trackShape', message.data)
           break
-        case 'lap-completed':
-          this.emit('lapCompleted', message.events)
-          break
-        case 'session-heartbeat':
-          this.emit('sessionHeartbeat', message.sessionTimeRemainSec)
-          break
       }
     })
 
     worker.on('error', (err) => {
       console.error('sim worker error:', err)
+    })
+    worker.on('exit', () => {
+      if (this.worker === worker) this.handleCrash(simulator)
     })
 
     for (const command of this.kept.values()) worker.postMessage(command)
@@ -157,15 +161,9 @@ export class SimService extends EventEmitter {
   // Asks the worker to end between two frames (see the 'stop' command) and waits for it.
   async stop(): Promise<void> {
     const worker = this.worker
-    this.worker = null
-    if (this.connected) {
-      this.connected = false
-      this.emit('disconnected')
-    }
-    if (this.needsSetup) {
-      this.needsSetup = false
-      this.emit('needsSetup', false)
-    }
+    if (this.restartTimer) clearTimeout(this.restartTimer)
+    this.restartTimer = null
+    this.clearState(false)
     if (!worker) return
 
     const exited = new Promise<void>((resolve) => worker.once('exit', () => resolve()))
@@ -178,6 +176,29 @@ export class SimService extends EventEmitter {
     if (timedOut) {
       console.error('sim worker did not stop in time, terminating it')
       await worker.terminate()
+    }
+  }
+
+  private handleCrash(simulator: SimulatorId): void {
+    this.clearState(true)
+    this.emit('crashed')
+    const delayMs = this.restartLimit.nextDelayMs(Date.now())
+    console.error(`sim worker crashed, starting it again in ${Math.round(delayMs / 1000)} s`)
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null
+      this.start(simulator)
+    }, delayMs)
+  }
+
+  private clearState(crashed: boolean): void {
+    this.worker = null
+    if (this.connected) {
+      this.connected = false
+      this.emit('disconnected', crashed)
+    }
+    if (this.needsSetup) {
+      this.needsSetup = false
+      this.emit('needsSetup', false)
     }
   }
 

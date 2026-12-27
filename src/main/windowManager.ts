@@ -1,7 +1,8 @@
 import { app, BrowserWindow, screen } from 'electron'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { is } from './utils'
-import type { OverlayBounds, OverlayConfig, OverlayId } from '../shared/types'
+import { OVERLAY_WINDOW_ARG, type OverlayBounds, type OverlayConfig, type OverlayId } from '../shared/types'
 
 import icon from '../../resources/icon.png?asset'
 
@@ -31,6 +32,11 @@ function fitOntoDisplays(bounds: OverlayBounds): OverlayBounds {
     x: clamp(bounds.x, area.x, area.x + area.width - bounds.width),
     y: clamp(bounds.y, area.y, area.y + area.height - bounds.height)
   }
+}
+
+function bringToFront(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore()
+  win.focus()
 }
 
 type RendererEntry = 'control' | 'overlay' | 'director'
@@ -72,8 +78,6 @@ export class WindowManager {
 
     this.loadRenderer(win, 'control')
 
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-
     win.on('closed', () => {
       this.controlWindow = null
       // Control Center is the main window: closing it should quit the
@@ -90,6 +94,10 @@ export class WindowManager {
     return win
   }
 
+  focusControlWindow(): void {
+    if (this.controlWindow) bringToFront(this.controlWindow)
+  }
+
   // --- TV director --------------------------------------------------
 
   // Focuses the open window instead of opening a second one.
@@ -100,8 +108,7 @@ export class WindowManager {
   ): void {
     const existing = this.directorWindow
     if (existing && !existing.isDestroyed()) {
-      if (existing.isMinimized()) existing.restore()
-      existing.focus()
+      bringToFront(existing)
       return
     }
 
@@ -121,7 +128,6 @@ export class WindowManager {
     })
 
     this.loadRenderer(win, 'director')
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
     const reportBounds = () => onBoundsChanged(win.getBounds())
     win.on('moved', reportBounds)
@@ -169,6 +175,7 @@ export class WindowManager {
       focusable: false,
       webPreferences: {
         preload: PRELOAD_PATH,
+        additionalArguments: [OVERLAY_WINDOW_ARG],
         sandbox: true
       }
     })
@@ -176,9 +183,6 @@ export class WindowManager {
     // "screen-saver" level sits above most exclusive fullscreen applications.
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setIgnoreMouseEvents(true, { forward: true }) // default: click-through
-
-    // Overlays never need to open another window.
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
     win.loadURL(this.rendererUrl('overlay', { overlay: config.id }))
 
@@ -297,6 +301,6 @@ export class WindowManager {
       return `${process.env['ELECTRON_RENDERER_URL']}/${entry}/index.html${query}`
     }
 
-    return `file://${join(__dirname, `../renderer/${entry}/index.html`)}${query}`
+    return pathToFileURL(join(__dirname, `../renderer/${entry}/index.html`)).href + query
   }
 }

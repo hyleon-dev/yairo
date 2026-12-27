@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   SIM_FEATURES,
   type DriverStanding,
@@ -231,6 +231,18 @@ function EmptyClassBlock({ settings }: { settings: StandingsOverlaySettings }) {
 // ===================================
 // === Overlay Header
 // ===================================
+const fmtRealTime = () => new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
+
+// Ticks on its own, because the standings are only drawn again when their data changes.
+function RealTime() {
+  const [time, setTime] = useState(fmtRealTime)
+  useEffect(() => {
+    const id = setInterval(() => setTime(fmtRealTime()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return <>{time}</>
+}
+
 export function StandingsOverlay({ data, settings: userSettings }: { data: StandingsData; settings: StandingsOverlaySettings }) {
   const features = SIM_FEATURES[data.sim]
   const settings = {
@@ -255,7 +267,7 @@ export function StandingsOverlay({ data, settings: userSettings }: { data: Stand
         {settings.showRealTime && (
           <>
             <span className="overlay-spacer"/>
-            <span className="header-data"><Earth className="header-icon" /> {new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</span>
+            <span className="header-data"><Earth className="header-icon" /> <RealTime /></span>
           </>
         )}
       </div>

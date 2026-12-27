@@ -42,24 +42,29 @@ const NO_TELEMETRY: Omit<TelemetryData, 'sim'> = {
   trackLimits: null
 }
 
-let lastSpeedSample: { carIdx: number; lapDistPct: number; sessionTime: number } | null = null
+// More time between two positions means a seek in the replay.
+const MAX_SPEED_STEP_SEC = 0.5
+
+let lastSpeedSample: { carIdx: number; lapDistPct: number; timeSec: number; speedKph: number } | null = null
 
 // For sims without per-car speed.
 // Speed is estimated from the change in track position (lapDistPct) between two ticks.
-function estimateSpeedKph(carIdx: number, lapDistPct: number, sessionTime: number, trackMeters: number): number {
-  const prev = lastSpeedSample
-  lastSpeedSample = { carIdx, lapDistPct, sessionTime }
+function estimateSpeedKph(carIdx: number, lapDistPct: number, timeSec: number, trackMeters: number): number {
+  const prev = lastSpeedSample?.carIdx === carIdx ? lastSpeedSample : null
+  // A paused or slow replay sends the same moment again.
+  if (prev?.timeSec === timeSec) return prev.speedKph
 
-  if (!prev || prev.carIdx !== carIdx || lapDistPct < 0 || trackMeters <= 0) return 0
-
-  let pctDelta = lapDistPct - prev.lapDistPct
-  if (pctDelta < -0.5) pctDelta += 1 // crossed the start/finish line
-  if (pctDelta <= 0) return 0
-
-  const dt = sessionTime - prev.sessionTime
-  if (dt <= 0) return 0
-
-  return ((pctDelta * trackMeters) / dt) * 3.6
+  let speedKph = 0
+  const dt = prev ? timeSec - prev.timeSec : Infinity
+  if (prev && Math.abs(dt) <= MAX_SPEED_STEP_SEC && lapDistPct >= 0 && trackMeters > 0) {
+    let pctDelta = lapDistPct - prev.lapDistPct
+    // Crossed the start/finish line, backwards in a rewind.
+    if (pctDelta < -0.5) pctDelta += 1
+    else if (pctDelta > 0.5) pctDelta -= 1
+    speedKph = Math.max(0, ((pctDelta * trackMeters) / dt) * 3.6)
+  }
+  lastSpeedSample = { carIdx, lapDistPct, timeSec, speedKph }
+  return speedKph
 }
 
 // Cars don't expose their own low-fuel dash warning threshold via
@@ -126,7 +131,7 @@ export function buildTelemetry(snap: SimSnapshot): TelemetryData {
     sim: snap.sim,
     speedKph:
       car?.speedKph ??
-      estimateSpeedKph(focusCarIdx, car?.lapDistPct ?? -1, session.sessionTimeSec, session.trackLengthM),
+      estimateSpeedKph(focusCarIdx, car?.lapDistPct ?? -1, snap.positionTimeSec ?? session.sessionTimeSec, session.trackLengthM),
     rpm: car?.rpm ?? 0,
     rpmIdle: -1,
     rpmSLFirst: car?.shiftLights?.rpmSLFirst ?? -1,

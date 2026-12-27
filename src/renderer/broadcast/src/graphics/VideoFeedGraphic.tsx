@@ -12,7 +12,14 @@ export function VideoFeedGraphic({ url, name, classColorHex }: VideoFeedGraphicP
   const [loaded, setLoaded] = useState(false)
   return (
     <div className={`bc-video-feed ${loaded ? 'loaded' : ''}`} style={{ '--class-color': classColorHex } as CSSProperties}>
-      <iframe src={url} title="Video feed" allow="autoplay" onLoad={() => setLoaded(true)} />
+      {/* No pop-ups, no downloads, and the page cannot replace ours. */}
+      <iframe
+        src={url}
+        title="Video feed"
+        allow="autoplay"
+        sandbox="allow-scripts allow-same-origin"
+        onLoad={() => setLoaded(true)}
+      />
       {name !== null && <span className="bc-video-feed-name">{name}</span>}
     </div>
   )

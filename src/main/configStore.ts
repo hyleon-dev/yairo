@@ -1,17 +1,20 @@
 import { app, safeStorage } from 'electron'
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
-import { join, dirname } from 'path'
+import { copyFileSync, existsSync, readFileSync } from 'fs'
+import { join } from 'path'
 import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_COLOR_CORRECTION_MODE,
   DEFAULT_SIMULATOR,
   SIMULATOR_IDS,
+  UPDATE_MODES,
   type AppConfig,
   type ColorCorrectionMode,
   type OverlayBounds,
   type OverlayConfig,
-  type SimulatorId
+  type SimulatorId,
+  type UpdateMode
 } from '../shared/types'
+import { writeFileAtomicSync } from './atomicFile'
 import { DEFAULT_OVERLAYS, mergeOverlays } from './overlayLayout'
 import { DEFAULT_OBS_CONNECTION, sanitizeObsConnection, type ObsConnectionConfig } from '../shared/obs'
 
@@ -51,6 +54,7 @@ const DEFAULT_STORED: StoredConfig = {
   controlWindowBounds: null,
   accentColor: DEFAULT_ACCENT_COLOR,
   colorCorrectionMode: DEFAULT_COLOR_CORRECTION_MODE,
+  updateMode: 'normal',
   simulator: DEFAULT_SIMULATOR,
   overlaysBySim: perSim(() => DEFAULT_OVERLAYS),
   targetLapTimeSecBySim: perSim(() => 0),
@@ -132,6 +136,14 @@ export class ConfigStore {
     this.update({ colorCorrectionMode })
   }
 
+  getUpdateMode(): UpdateMode {
+    return this.stored.updateMode
+  }
+
+  setUpdateMode(updateMode: UpdateMode): void {
+    this.update({ updateMode })
+  }
+
   setSimulator(simulator: SimulatorId): void {
     this.update({ simulator })
   }
@@ -184,6 +196,8 @@ export class ConfigStore {
           controlWindowBounds: saved.controlWindowBounds ?? DEFAULT_STORED.controlWindowBounds,
           accentColor: saved.accentColor ?? DEFAULT_STORED.accentColor,
           colorCorrectionMode: saved.colorCorrectionMode ?? DEFAULT_STORED.colorCorrectionMode,
+          updateMode:
+            saved.updateMode && UPDATE_MODES.includes(saved.updateMode) ? saved.updateMode : DEFAULT_STORED.updateMode,
           simulator:
             saved.simulator && SIMULATOR_IDS.includes(saved.simulator) ? saved.simulator : DEFAULT_STORED.simulator,
           overlaysBySim: perSim((sim) => mergeOverlays(saved.overlaysBySim?.[sim] ?? saved.overlays)),
@@ -205,14 +219,23 @@ export class ConfigStore {
       }
     } catch (err) {
       console.error('Could not load config.json, using defaults:', err)
+      this.keepBrokenFile()
     }
     return DEFAULT_STORED
   }
 
+  // The next save overwrites the file with the defaults.
+  private keepBrokenFile(): void {
+    try {
+      copyFileSync(this.filePath, `${this.filePath}.broken`)
+    } catch (err) {
+      console.error('Could not keep the broken config.json:', err)
+    }
+  }
+
   private persist(): void {
     try {
-      mkdirSync(dirname(this.filePath), { recursive: true })
-      writeFileSync(this.filePath, JSON.stringify(this.stored, null, 2), 'utf-8')
+      writeFileAtomicSync(this.filePath, JSON.stringify(this.stored, null, 2), true)
     } catch (err) {
       console.error('Could not save config.json:', err)
     }

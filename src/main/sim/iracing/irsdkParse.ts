@@ -121,7 +121,9 @@ const STRING_FIELDS = [
   'TeamName', 'CarNumber', 'CarPath', 'CarScreenName', 'CarScreenNameShort', 'CarCfgName',
   'CarCfgCustomPaintExt', 'CarClassShortName', 'DivisionName', 'DriverSetupName'
 ]
-const STRING_FIELD_LINE = new RegExp(`^(\\s*(?:- )?(?:${STRING_FIELDS.join('|')}):)[ \\t]*(.*)$`, 'gm')
+const STRING_FIELD_LINE = new RegExp(`^(\\s*(?:- )?)(${STRING_FIELDS.join('|')}):[ \\t]*(.*)$`, 'gm')
+// The only fields that also come quoted in ISO-8859-1 mode. In all others the quotes belong to the name.
+const QUOTED_IN_ISO = new Set(['TelemetryDiskFile', 'FrequencyName', 'TireCompoundType', 'CarNumber'])
 
 // The session string is ISO-8859-1 by default, UTF-8 with irsdkUTF8SessionStr=1 in app.ini.
 // WeekendInfo:Encoding says which one. The key is ASCII, so latin1 can find it first.
@@ -143,17 +145,25 @@ function isValidUtf8(bytes: Buffer): boolean {
   }
 }
 
+// A name like "A" vs "B" also starts and ends with a quote, but is not quoted YAML.
+const QUOTED_YAML = /^"(?:[^"\\]|\\.)*"$/
+
 function quoteYamlString(value: string): string {
-  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) return value
   return `"${value.replace(/["\\]/g, '\\$&')}"`
 }
 
 export function parseSessionYaml(text: string): Record<string, unknown> | null {
+  const encoding = ENCODING_PATTERN.exec(text)?.[1]
+  const isIso = encoding !== undefined && !UTF8_ENCODING.test(encoding)
   // iRacing writes empty values in flow lists as ': ,', which is invalid YAML.
   const prepared = text
     .split(': ,')
     .join(': 0,')
-    .replace(STRING_FIELD_LINE, (_, key: string, value: string) => `${key} ${quoteYamlString(value.trimEnd())}`)
+    .replace(STRING_FIELD_LINE, (_, indent: string, key: string, raw: string) => {
+      const value = raw.trimEnd()
+      const isQuoted = QUOTED_YAML.test(value) && (!isIso || QUOTED_IN_ISO.has(key))
+      return `${indent}${key}: ${isQuoted ? value : quoteYamlString(value)}`
+    })
   const parsed = load(prepared)
   return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
 }

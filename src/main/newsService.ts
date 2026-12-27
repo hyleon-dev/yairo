@@ -1,7 +1,10 @@
 import { NEWS_BASE_URL, type NewsEntry } from '../shared/types'
+import { fetchRemoteText } from './remoteText'
 import { fetchReleases, isNewerVersion, type Release } from './updateChecker'
 
 const MAX_ENTRIES = 10
+// Only files next to index.json, no other address.
+const NEWS_FILE = /^[\w-]+\.md$/
 
 // Shape of one entry in index.json on the news branch. Remote data, so every field is checked.
 interface NewsIndexEntry {
@@ -25,7 +28,8 @@ function isValidEntry(value: unknown): value is NewsIndexEntry {
     typeof e?.id === 'string' &&
     typeof e.date === 'string' &&
     typeof e.title === 'string' &&
-    typeof e.file === 'string'
+    typeof e.file === 'string' &&
+    NEWS_FILE.test(e.file)
   )
 }
 
@@ -55,9 +59,8 @@ function resolveUpdateRelease(
   return release ? { version: release.tag.replace(/^v/, ''), url: release.url } : undefined
 }
 
-async function fetchText(path: string): Promise<string | null> {
-  const res = await fetch(new URL(path, NEWS_BASE_URL), { headers: { 'User-Agent': 'YAiRO-News' } })
-  return res.ok ? res.text() : null
+function fetchText(path: string): Promise<string | null> {
+  return fetchRemoteText(new URL(path, NEWS_BASE_URL), { 'User-Agent': 'YAiRO-News' })
 }
 
 // Never throws. Like the update check, news are a non-critical convenience feature.
