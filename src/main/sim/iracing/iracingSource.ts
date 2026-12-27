@@ -139,6 +139,7 @@ export class IracingSource implements SimSource {
       focusCarIdx: resolveFocusCarIdx(raw, ownCarIdx),
       camera: buildCamera(raw, this.sdk.getCameraInfo?.() ?? null),
       isDriving,
+      isSetupVisible: raw.IsGarageVisible?.value?.[0] ?? false,
       isReplay: isReplay(raw),
       isReplayFile: weekendInfo?.SimMode === 'replay',
       pictureTimeSec: pictureTime(raw, weekendInfo?.SimMode === 'replay'),

@@ -728,12 +728,27 @@ export const OVERLAY_SERVER_PORT = 4380
 
 // WebSocket clients name the channels they need (ws://host/?scope=...). Without it a client gets all.
 // Keeps the heavy overlay data (60 Hz) away from the director graphics in OBS and the other way round.
-export type WsScope = 'overlay' | 'director'
+export type WsScope = 'overlay' | 'director' | 'setup'
 export const WS_SCOPE_PARAM = 'scope'
 export const DIRECTOR_CHANNEL_PREFIX = 'director:'
 
 export function wsUrl(host: string, scope: WsScope): string {
   return `ws://${host}/?${WS_SCOPE_PARAM}=${scope}`
+}
+
+// --- Setup cover (OBS source that covers the car setup) -------------------
+
+export interface SetupCoverState {
+  // Path on the overlay server, null = default image.
+  customImage: string | null
+}
+
+export type SetupCoverImageError = 'too-large' | 'not-an-image' | 'failed'
+
+export interface SetupCoverImageResult {
+  state: SetupCoverState
+  // Also null when the user closed the file dialog.
+  error: SetupCoverImageError | null
 }
 
 // --- IPC channel names (as constants, to avoid main/renderer typos) -------
@@ -771,6 +786,9 @@ export const IPC = {
   TRACK_SHAPE_UPDATE: 'track-shape:update',
   FLAGS_UPDATE: 'flags:update',
   CONNECTION_STATUS: 'connection:status',
+  // Only for the setup cover page in OBS.
+  SETUP_VISIBLE: 'setup:visible',
+  SETUP_COVER: 'setup:cover',
   CONFIG_UPDATED: 'config:updated',
 
   // Renderer -> main (invoke/handle)
@@ -789,6 +807,9 @@ export const IPC = {
   DRIVER_STATS_GET_ALL: 'driver-stats:get-all',
   CONNECTION_STATUS_GET: 'connection-status:get',
   CLIPBOARD_WRITE: 'clipboard:write',
+  SETUP_COVER_GET: 'setup-cover:get',
+  SETUP_COVER_IMAGE_CHOOSE: 'setup-cover:image-choose',
+  SETUP_COVER_IMAGE_RESET: 'setup-cover:image-reset',
   UPDATE_STATUS_GET: 'update-status:get',
   UPDATE_STATUS: 'update-status',
   UPDATE_OPEN_RELEASE: 'update-status:open-release',

@@ -29,7 +29,9 @@ export default defineConfig({
           overlay: resolve(__dirname, 'src/renderer/overlay/index.html'),
           director: resolve(__dirname, 'src/renderer/director/index.html'),
           // OBS browser sources of the TV director, only served via overlayServer.ts
-          broadcast: resolve(__dirname, 'src/renderer/broadcast/index.html')
+          broadcast: resolve(__dirname, 'src/renderer/broadcast/index.html'),
+          // OBS browser source that covers the car setup, only served via overlayServer.ts
+          setupCover: resolve(__dirname, 'src/renderer/setup-cover/index.html')
         }
       }
     }

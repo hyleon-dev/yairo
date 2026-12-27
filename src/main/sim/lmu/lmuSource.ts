@@ -253,6 +253,8 @@ export function buildSnapshot(frame: LmuFrame, rest: LmuRestData, showGreen: boo
     focusCarIdx: isDriving || !focusIsKnown ? ownCarIdx : focusCarId,
     camera: buildCamera(focusIsKnown ? focusCarId : -1, rest.cameraGroupId),
     isDriving,
+    // LMU has no known signal for the setup page itself, so this is the whole garage menu.
+    isSetupVisible: !!own && !scoring.inRealtime && !rest.gameState.isReplay,
     isReplay: rest.gameState.isReplay,
     player: isDriving && own && ownTelemetry ? buildPlayerCar(own, ownTelemetry, scoring, pitMenu) : null,
     cars: buildCars(frame, telemetryById, rest)

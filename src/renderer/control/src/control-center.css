@@ -225,12 +225,21 @@
   color: var(--ui-text);
 }
 
+.cc-row-tag {
+  padding-right: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-3);
+}
+
 .cc-detail {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
   overflow-y: auto;
+  /* Same preview size with and without a scrollbar. */
+  scrollbar-gutter: stable;
   padding: 16px 24px 24px;
 }
 
@@ -254,10 +263,13 @@
 
 /* --- preview ------------------------------------------------------------------- */
 
+/* Shape of the stream picture. The width limit keeps it from filling low windows. */
 .cc-preview {
   position: relative;
   flex-shrink: 0;
-  height: clamp(200px, 40vh, 380px);
+  box-sizing: border-box;
+  width: min(100%, 56vh * 16 / 9);
+  aspect-ratio: 16 / 9;
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--ui-line);
@@ -266,7 +278,8 @@
 }
 
 .cc-preview.compact {
-  height: 176px;
+  align-self: center;
+  width: min(100%, 36vh * 16 / 9);
 }
 
 .cc-preview-scene {
@@ -368,6 +381,47 @@
   font-family: var(--ui-mono);
   font-size: 12px;
   color: var(--ui-text-3);
+}
+
+/* --- setup cover --------------------------------------------------------------- */
+
+.cc-cover-text {
+  margin: 0;
+  color: var(--ui-text-2);
+}
+
+.cc-cover-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.cc-preview-cover {
+  position: absolute;
+}
+
+.cc-cover-size {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-cover-size input {
+  width: 160px;
+  accent-color: var(--ui-accent);
+}
+
+.cc-cover-size-value {
+  width: 40px;
+  color: var(--ui-text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cc-cover-error {
+  margin: 0;
+  color: var(--ui-on-air);
 }
 
 /* --- options ------------------------------------------------------------------- */

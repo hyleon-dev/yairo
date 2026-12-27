@@ -551,6 +551,8 @@ export class FakeIRacingSDK {
       TrackWetness: scalarVar(TEAM_RACE ? 1 + Math.round(this.teamRain() * 4) : 0),
 
       IsOnTrack: scalarVar(!SPECTATING),
+      // Switches every 10 s to test the setup cover.
+      IsGarageVisible: scalarVar(Math.floor(this.simTimeSec / 10) % 2 === 1),
       IsReplayPlaying: scalarVar(SPECTATING),
       ReplayFrameNumEnd: scalarVar(Math.round((this.simTimeSec - this.pictureTimeSec()) * 60) - 59),
       ReplaySessionTime: scalarVar(this.pictureTimeSec(), 's'),

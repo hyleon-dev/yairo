@@ -24,7 +24,9 @@ import type {
   TelemetryData,
   TrackMapData,
   TrackShape,
-  UpdateStatus
+  UpdateStatus,
+  SetupCoverImageResult,
+  SetupCoverState
 } from '../shared/types'
 import type {
   BattlePair,
@@ -299,6 +301,12 @@ const api = {
   setSimulator: (simulator: SimulatorId): Promise<AppConfig> => ipcRenderer.invoke(IPC.SIMULATOR_SET, simulator),
 
   copyToClipboard: (text: string): Promise<void> => ipcRenderer.invoke(IPC.CLIPBOARD_WRITE, text),
+
+  setupCover: {
+    get: (): Promise<SetupCoverState> => ipcRenderer.invoke(IPC.SETUP_COVER_GET),
+    chooseImage: (): Promise<SetupCoverImageResult> => ipcRenderer.invoke(IPC.SETUP_COVER_IMAGE_CHOOSE),
+    resetImage: (): Promise<SetupCoverState> => ipcRenderer.invoke(IPC.SETUP_COVER_IMAGE_RESET)
+  },
 
   setOverlayBounds: (id: OverlayId, bounds: OverlayBounds) =>
     ipcRenderer.invoke(IPC.OVERLAY_BOUNDS_SET, id, bounds),

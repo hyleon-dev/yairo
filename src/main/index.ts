@@ -5,6 +5,7 @@ import {WindowManager} from './windowManager'
 import {SimService} from './simService'
 import {ConfigStore} from './configStore'
 import {OverlayServer} from './overlayServer'
+import {SetupCoverStore} from './setupCover'
 import {OverlayPresets} from './overlayPresets'
 import {DriverStatsStore} from './driverStatsStore'
 import {checkForUpdate} from './updateChecker'
@@ -51,7 +52,9 @@ import {
   type PresetScope,
   type PresetState,
   type SimulatorId,
-  type TrackShape
+  type TrackShape,
+  type SetupCoverImageResult,
+  type SetupCoverState
 } from '../shared/types'
 
 const windowManager = new WindowManager()
@@ -60,6 +63,7 @@ const configStore = new ConfigStore()
 const overlayServer = new OverlayServer()
 const presets = new OverlayPresets(configStore)
 const driverStatsStore = new DriverStatsStore()
+const setupCover = new SetupCoverStore(join(app.getPath('userData'), 'setup-cover'))
 // Trading Paints puts the paints of the session drivers here.
 const carImages = new CarImages(
   join(app.getPath('userData'), 'director-cache'),
@@ -315,6 +319,12 @@ function publishConfig(): AppConfig {
   return config
 }
 
+function publishSetupCover(): SetupCoverState {
+  const state = setupCover.state()
+  overlayServer.broadcast(IPC.SETUP_COVER, state)
+  return state
+}
+
 function publishPresets(): PresetState {
   const state = presets.state()
   sendToWindow(windowManager.controlWindow, OVERLAY_PRESET_CHANNELS.UPDATED, state)
@@ -422,6 +432,26 @@ function registerIpcHandlers(): void {
   // Control Center's "copy overlay URL" button. Writes to the OS clipboard
   ipcMain.handle(IPC.CLIPBOARD_WRITE, (_evt, text: string) => {
     clipboard.writeText(text)
+  })
+
+  ipcMain.handle(IPC.SETUP_COVER_GET, () => setupCover.state())
+
+  ipcMain.handle(IPC.SETUP_COVER_IMAGE_CHOOSE, async (): Promise<SetupCoverImageResult> => {
+    const options: Electron.OpenDialogOptions = {
+      defaultPath: app.getPath('pictures'),
+      filters: [{name: 'Image', extensions: ['webp', 'png', 'jpg', 'jpeg']}],
+      properties: ['openFile']
+    }
+    const parent = windowManager.controlWindow
+    const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return {state: setupCover.state(), error: null}
+    const error = setupCover.setImage(result.filePaths[0])
+    return {state: publishSetupCover(), error}
+  })
+
+  ipcMain.handle(IPC.SETUP_COVER_IMAGE_RESET, () => {
+    setupCover.reset()
+    return publishSetupCover()
   })
 
   // Query the result of the startup update check (see checkForUpdate() below)
@@ -848,6 +878,7 @@ function registerSimEvents(): void {
   sim.on('flags', (data) => {
     broadcastToOverlays(IPC.FLAGS_UPDATE, data)
   })
+  sim.on('setupVisible', (value) => overlayServer.broadcast(IPC.SETUP_VISIBLE, value))
   sim.on('directorFrame', (data, display) => {
     if (!director.getState().active) return
     // Before the event detection, so events carry the shown class names.
@@ -882,6 +913,7 @@ function registerSimEvents(): void {
     trackShape = null
     broadcastToOverlays(IPC.TRACK_SHAPE_UPDATE, null)
     overlayServer.broadcast(IPC.DIRECTOR_TRACK_SHAPE, null)
+    overlayServer.broadcast(IPC.SETUP_VISIBLE, false)
     setConnectionStatus({connected: false})
   })
   sim.on('needsSetup', (needsSetup) => {
@@ -957,6 +989,8 @@ app.whenReady().then(() => {
     })
   )
   overlayServer.setImageFiles((file) => carImages.filePath(file))
+  overlayServer.setSetupCoverFiles((file) => setupCover.filePath(file))
+  publishSetupCover()
   overlayServer.start()
   seedOverlaySettings()
 

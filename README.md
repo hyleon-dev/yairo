@@ -173,6 +173,22 @@ LMU provides live tire data, so there the overlay is always visible while drivin
 - Warnings for overheating and lost parts
 - Only for your own car, empty while spectating
 
+### Setup cover
+
+An OBS browser source that covers your car setup for your viewers. You still see the setup on your own screen.
+
+1. Open `Setup cover` in the Control Center and copy the URL
+2. In OBS, add it as a browser source with the size of your canvas, e.g. 1920 × 1080
+3. Put it above the game capture. Scale it down in OBS if you want to only cover the menu. The preview in the Control Center has a size slider to try this out.
+
+- iRacing: covers the stream while the garage screen is open
+- LMU: covers the stream in the whole garage menu, because LMU doesn't tell which page is open
+- Use your own image (WebP, PNG or JPG, up to 20 MB) or the default one. Transparent parts of the image show the game. The image is always shown whole, so with another shape than the source the rest stays uncovered.
+- The border around the image uses the accent color of the Control Center
+- Start YAiRO before OBS, otherwise refresh the browser source
+- Keep `Shutdown source when not visible` off in the source properties
+- If you close YAiRO while the setup is covered, it stays covered until YAiRO runs again
+
 ### TV Director
 
 A broadcast mode for streams: TV style graphics that you add to OBS as browser sources, controlled from a separate director window.

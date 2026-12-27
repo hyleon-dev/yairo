@@ -37,6 +37,7 @@ interface SimServiceEvents {
   trackmap: (data: TrackMapData) => void
   trackShape: (data: TrackShape | null) => void
   flags: (data: FlagsData) => void
+  setupVisible: (value: boolean) => void
   // display: frame of the broadcast graphics at the picture time, null = the same.
   directorFrame: (data: DirectorFrame, display: DirectorFrame | null) => void
   directorStints: (data: DirectorCarStints | null) => void
@@ -115,6 +116,9 @@ export class SimService extends EventEmitter {
           break
         case 'flags':
           this.emit('flags', message.data)
+          break
+        case 'setup-visible':
+          this.emit('setupVisible', message.value)
           break
         case 'director-frame':
           this.emit('directorFrame', message.data, message.display)

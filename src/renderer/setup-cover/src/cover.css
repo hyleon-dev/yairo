@@ -1,0 +1,21 @@
+.setup-cover {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+
+.setup-cover.has-image {
+  background: transparent;
+}
+
+.setup-cover img,
+.setup-cover canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.setup-cover img {
+  object-fit: contain;
+}

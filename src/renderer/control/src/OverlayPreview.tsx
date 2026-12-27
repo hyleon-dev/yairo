@@ -23,6 +23,26 @@ interface Props {
 
 const STAGE_PADDING_PX = 16
 
+// Track scene behind the preview, so transparency is visible.
+export function PreviewScene() {
+  return (
+    <svg className="cc-preview-scene" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="cc-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#5d6a75" />
+          <stop offset="1" stopColor="#8d979e" />
+        </linearGradient>
+      </defs>
+      <rect width="800" height="400" fill="url(#cc-sky)" />
+      <path d="M0 170 L120 150 L260 162 L420 138 L560 156 L800 146 V400 H0 Z" fill="#3c4840" />
+      <path d="M0 182 H800 V400 H0 Z" fill="#4a5747" />
+      <path d="M378 182 H422 L780 400 H20 Z" fill="#505357" />
+      <path d="M378 182 L20 400 H44 L381 182 Z M422 182 L780 400 H756 L419 182 Z" fill="#c4c7c9" />
+      <path d="M398 190 H402 L404 214 H396 Z M396 236 H404 L408 286 H392 Z M391 318 H409 L414 400 H386 Z" fill="#d9dadb" opacity="0.6" />
+    </svg>
+  )
+}
+
 // The real overlay with sample data. Shown at its set scale, or smaller if it does not fit.
 export function OverlayPreview({ overlayId, settings, simulator, targetLapTimeSec, compact = false }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -77,21 +97,7 @@ export function OverlayPreview({ overlayId, settings, simulator, targetLapTimeSe
 
   return (
     <figure ref={stageRef} className={`cc-preview${compact ? ' compact' : ''}`} aria-label={m.previewLabel}>
-      {/* Track scene behind the overlay, so the opacity setting is visible. */}
-      <svg className="cc-preview-scene" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="cc-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#5d6a75" />
-            <stop offset="1" stopColor="#8d979e" />
-          </linearGradient>
-        </defs>
-        <rect width="800" height="400" fill="url(#cc-sky)" />
-        <path d="M0 170 L120 150 L260 162 L420 138 L560 156 L800 146 V400 H0 Z" fill="#3c4840" />
-        <path d="M0 182 H800 V400 H0 Z" fill="#4a5747" />
-        <path d="M378 182 H422 L780 400 H20 Z" fill="#505357" />
-        <path d="M378 182 L20 400 H44 L381 182 Z M422 182 L780 400 H756 L419 182 Z" fill="#c4c7c9" />
-        <path d="M398 190 H402 L404 214 H396 Z M396 236 H404 L408 286 H392 Z M391 318 H409 L414 400 H386 Z" fill="#d9dadb" opacity="0.6" />
-      </svg>
+      <PreviewScene />
       <div ref={contentRef} className="cc-preview-content" style={contentStyle} aria-hidden="true">
         {overlay}
       </div>

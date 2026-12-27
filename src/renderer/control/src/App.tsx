@@ -16,6 +16,7 @@ import { applyAccentColor, applyColorCorrectionMode } from '../../overlay/src/do
 import { messages } from '../../../shared/messages'
 import { OverlaySettingsPanel } from './OverlaySettingsPanel'
 import { OverlayPreview } from './OverlayPreview'
+import { SetupCoverPanel } from './SetupCoverPanel'
 import { TargetLapTimeField } from './TargetLapTimeField'
 import { SimulatorPicker } from './SimulatorPicker'
 import { NewsModal } from './NewsModal'
@@ -29,6 +30,8 @@ import { Camera, Check, Link, X } from 'lucide-react'
 const m = messages.control
 const mNews = messages.news
 const mPresets = messages.presets
+// Not an OverlayId, the setup cover has no window and no preset settings.
+const SETUP_COVER = 'setup-cover'
 
 type NewsModalState = { entries: NewsEntry[]; startup: boolean }
 type Feedback = { id: OverlayId; kind: 'copied' | 'saved' | 'failed' }
@@ -37,7 +40,7 @@ export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [connection, setConnection] = useState<ConnectionStatus>({ connected: false, needsSetup: false })
   const [settings, setSettings] = useState<Partial<Record<OverlayId, AnyOverlaySettings>>>({})
-  const [selectedId, setSelectedId] = useState<OverlayId | null>(null)
+  const [selectedId, setSelectedId] = useState<OverlayId | typeof SETUP_COVER | null>(null)
   const [copied, setCopied] = useState<Feedback | null>(null)
   const [screenshot, setScreenshot] = useState<Feedback | null>(null)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
@@ -130,7 +133,8 @@ export default function App() {
   const seenNewsIds = new Set(news.filter((entry) => entry.seen).map((entry) => entry.id))
 
   const overlays = config.overlays.filter((overlay) => isOverlaySupported(config.simulator, overlay.id))
-  const selected = overlays.find((overlay) => overlay.id === selectedId) ?? overlays[0]
+  const coverSelected = selectedId === SETUP_COVER
+  const selected = coverSelected ? undefined : (overlays.find((overlay) => overlay.id === selectedId) ?? overlays[0])
   const selectedSettings = selected ? settings[selected.id] : undefined
 
   const toggleOverlay = (id: OverlayId, enabled: boolean) => {
@@ -271,8 +275,21 @@ export default function App() {
                   />
                 </li>
               ))}
+              <li className={`cc-row${coverSelected ? ' selected' : ''}`}>
+                <button
+                  type="button"
+                  className="cc-row-select"
+                  aria-current={coverSelected}
+                  onClick={() => setSelectedId(SETUP_COVER)}
+                >
+                  {messages.setupCover.name}
+                </button>
+                <span className="cc-row-tag">{messages.setupCover.tag}</span>
+              </li>
             </ul>
           </nav>
+
+          {coverSelected && <SetupCoverPanel accentColor={config.accentColor} />}
 
           {selected && (
             <section className="cc-detail" aria-label={selected.name}>

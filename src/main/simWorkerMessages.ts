@@ -38,6 +38,8 @@ export type SimWorkerMessage =
     | { type: 'relative'; data: RelativeData }
     | { type: 'trackmap'; data: TrackMapData }
     | { type: 'flags'; data: FlagsData }
+    // Only when it changes.
+    | { type: 'setup-visible'; value: boolean }
     // Only while the TV director mode runs, throttled (see simWorker.ts).
     // display: frame for the broadcast graphics at the picture time, null = same as data.
     | { type: 'director-frame'; data: DirectorFrame; display: DirectorFrame | null }

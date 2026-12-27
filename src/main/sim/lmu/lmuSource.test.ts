@@ -21,6 +21,31 @@ const build = (vehicles: LmuVehicleScoring[], telemetry: unknown[] = []) =>
     false
   ).cars
 
+describe('buildSnapshot isSetupVisible', () => {
+  const visible = (inRealtime: boolean, isPlayer: boolean, isReplay: boolean | undefined) =>
+    buildSnapshot(
+      {
+        scoring: { currentET: 10, lapDist: 5000, sectorFlags: [11, 11, 11], inRealtime },
+        vehicles: [{ ...vehicle(1, 'GT3', 100), isPlayer }],
+        telemetry: [],
+        playerHasVehicle: isPlayer
+      } as unknown as LmuFrame,
+      { ...rest, gameState: { isReplay, windMps: null } } as LmuRestData,
+      false
+    ).isSetupVisible
+
+  it('is true in the garage menu with an own car', () => {
+    expect(visible(false, true, false)).toBe(true)
+    expect(visible(false, true, undefined)).toBe(true)
+  })
+
+  it('is false on track, in a replay and without an own car', () => {
+    expect(visible(true, true, false)).toBe(false)
+    expect(visible(false, true, true)).toBe(false)
+    expect(visible(false, false, false)).toBe(false)
+  })
+})
+
 describe('buildSnapshot cars', () => {
   it('knows class and model without telemetry, like in a replay file', () => {
     const cars = build([vehicle(1, 'GT3', 100), vehicle(2, 'Hyper', 100), vehicle(3, 'LMP2', 100)])

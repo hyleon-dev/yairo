@@ -1,4 +1,4 @@
-import type { ColorCorrectionMode, OverlayId, PresetImportError, SimulatorId } from './types'
+import type { ColorCorrectionMode, OverlayId, PresetImportError, SetupCoverImageError, SimulatorId } from './types'
 
 // Without simulators the hint applies to every sim.
 export interface Hint {
@@ -51,6 +51,32 @@ export const messages = {
     screenshotFailed: 'Failed',
     previewLabel: 'Preview with sample data',
     previewZoom: (percent: number) => `Shown at ${percent}%`
+  },
+  setupCover: {
+    name: 'Setup cover',
+    tag: 'OBS',
+    description:
+      'OBS browser source that covers your car setup for viewers. You still see the setup yourself. ' +
+      'Put it above the game capture, over the whole picture or just over the menu',
+    hints: [
+      { text: 'Covers the picture while the garage screen is open.', simulators: ['iracing'] },
+      {
+        text: 'Covers the picture in the whole garage menu. LMU does not tell which page is open.',
+        simulators: ['lmu']
+      }
+    ] as Hint[],
+    previewLabel: 'Preview of the setup cover',
+    previewSize: 'Size in the preview',
+    defaultImage: 'Default image',
+    customImage: 'Your own image',
+    imageHint: 'WebP, PNG or JPG, best in 2560 × 1440. Transparent parts show the game',
+    chooseImage: 'Choose image…',
+    useDefault: 'Use default',
+    errors: {
+      'too-large': 'The image is larger than 20 MB',
+      'not-an-image': 'The file is not a WebP, PNG or JPG image',
+      failed: 'The image could not be saved'
+    } as Record<SetupCoverImageError, string>
   },
   options: {
     footerBtn: 'Options',

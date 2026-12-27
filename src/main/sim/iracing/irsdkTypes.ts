@@ -14,7 +14,7 @@ export interface TelemetryVariable<T extends number | boolean = number> {
   value: T[]
 }
 
-type BoolVarName = 'IsOnTrack' | 'WeatherDeclaredWet' | 'IsReplayPlaying' | 'OnPitRoad' | 'LapDeltaToSessionBestLap_OK' | 'CarIdxOnPitRoad' | 'CarIdxP2P_Status'
+type BoolVarName = 'IsOnTrack' | 'IsGarageVisible' | 'WeatherDeclaredWet' | 'IsReplayPlaying' | 'OnPitRoad' | 'LapDeltaToSessionBestLap_OK' | 'CarIdxOnPitRoad' | 'CarIdxP2P_Status'
 
 type NumberVarName =
   | 'AirTemp'

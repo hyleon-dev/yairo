@@ -4,8 +4,9 @@ import { extname, resolve, sep } from 'path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { is } from './utils'
 import type { ApiResponse } from './api'
-import { DIRECTOR_CHANNEL_PREFIX, OVERLAY_SERVER_PORT, WS_SCOPE_PARAM } from '../shared/types'
+import { DIRECTOR_CHANNEL_PREFIX, IPC, OVERLAY_SERVER_PORT, WS_SCOPE_PARAM, type WsScope } from '../shared/types'
 import { IMAGE_CACHE_ROUTE } from './director/carImages'
+import { SETUP_COVER_IMAGE_ROUTE } from './setupCover'
 
 const PORT = OVERLAY_SERVER_PORT
 
@@ -38,6 +39,9 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff'
 }
@@ -48,17 +52,19 @@ const RENDERER_DIST_DIR = resolve(__dirname, '../renderer')
 
 // 'all' for clients without a scope. 'none' for the Vite HMR client, which in dev mode
 // also connects here (the page comes through our proxy) but needs none of our data.
-type ClientScope = 'all' | 'overlay' | 'director' | 'none'
+type ClientScope = 'all' | WsScope | 'none'
 
 function clientScope(req: IncomingMessage): ClientScope {
   if (req.headers['sec-websocket-protocol']?.includes('vite-hmr')) return 'none'
   const scope = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get(WS_SCOPE_PARAM)
-  return scope === 'overlay' || scope === 'director' ? scope : 'all'
+  return scope === 'overlay' || scope === 'director' || scope === 'setup' ? scope : 'all'
 }
 
 function wantsChannel(scope: ClientScope, channel: string): boolean {
   if (scope === 'all') return true
   if (scope === 'none') return false
+  // The config holds the accent color.
+  if (scope === 'setup') return channel === IPC.SETUP_VISIBLE || channel === IPC.SETUP_COVER || channel === IPC.CONFIG_UPDATED
   return channel.startsWith(DIRECTOR_CHANNEL_PREFIX) === (scope === 'director')
 }
 
@@ -75,15 +81,20 @@ export class OverlayServer {
   private clients = new Map<WebSocket, ClientScope>()
   private snapshot = new Map<string, unknown>()
   private apiHandler: ApiHandler | null = null
-  private imageFiles: ((file: string) => string | null) | null = null
+  // Route -> file path for a file name, null for a name that is not allowed.
+  private imageRoutes = new Map<string, (file: string) => string | null>()
 
   setApiHandler(handler: ApiHandler): void {
     this.apiHandler = handler
   }
 
-  // File path of a rendered car or helmet image, null for a name that is not allowed.
+  // Rendered car and helmet images.
   setImageFiles(lookup: (file: string) => string | null): void {
-    this.imageFiles = lookup
+    this.imageRoutes.set(IMAGE_CACHE_ROUTE, lookup)
+  }
+
+  setSetupCoverFiles(lookup: (file: string) => string | null): void {
+    this.imageRoutes.set(SETUP_COVER_IMAGE_ROUTE, lookup)
   }
 
   start(): void {
@@ -129,6 +140,12 @@ export class OverlayServer {
       return
     }
 
+    if (/^\/overlays\/setup-cover\/?$/.test(url.pathname)) {
+      res.writeHead(302, { Location: '/setup-cover/index.html' })
+      res.end()
+      return
+    }
+
     // Short memorable URL for OBS/debugging: /overlays/<id> -> redirects to
     // the actual overlay page with ?overlay=<id> (the same page the Electron
     // overlay windows load).
@@ -155,8 +172,9 @@ export class OverlayServer {
       return
     }
 
-    if (url.pathname.startsWith(IMAGE_CACHE_ROUTE)) {
-      await this.serveImage(url.pathname.slice(IMAGE_CACHE_ROUTE.length), res)
+    for (const [route, lookup] of this.imageRoutes) {
+      if (!url.pathname.startsWith(route)) continue
+      await this.serveImage(lookup(url.pathname.slice(route.length)), res)
       return
     }
 
@@ -196,13 +214,12 @@ export class OverlayServer {
     req.pipe(proxyReq)
   }
 
-  private async serveImage(file: string, res: ServerResponse): Promise<void> {
-    const path = this.imageFiles?.(file)
+  private async serveImage(path: string | null, res: ServerResponse): Promise<void> {
     try {
       if (!path) throw new Error('not allowed')
       const data = await readFile(path)
       // A new render gets a new URL (?v=), so the answer never changes.
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' })
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[extname(path)] ?? 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable' })
       res.end(data)
     } catch {
       res.writeHead(404)

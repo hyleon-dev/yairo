@@ -213,6 +213,8 @@ export interface SimSnapshot {
   // Undefined if the sim has no camera data.
   camera?: SimCamera
   isDriving: boolean
+  // The car setup may be on the user's screen.
+  isSetupVisible: boolean
   // A replay plays instead of the live session. Undefined if the sim does not provide it.
   isReplay?: boolean
   // A replay file plays (iRacing offline replay). Session time and all values follow the replay there.
